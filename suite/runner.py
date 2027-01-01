@@ -31,14 +31,22 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 
+def _deep_merge(base, over):
+    out = dict(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
 def load_cfg():
     """config.json, with your own changes from config.local.json on top."""
     if f := os.environ.get("E2E_CONFIG"):
         return json.loads(Path(f).read_text())
     cfg, mine = json.loads((ROOT / "config.json").read_text()), ROOT / "config.local.json"
-    for k, v in (json.loads(mine.read_text()) if mine.exists() else {}).items():
-        cfg[k] = {**cfg[k], **v} if isinstance(v, dict) and isinstance(cfg.get(k), dict) else v
-    return cfg
+    return _deep_merge(cfg, json.loads(mine.read_text())) if mine.exists() else cfg
 
 
 def parse():
@@ -143,7 +151,7 @@ def run_test(rec, tel, target, test, timeout):
               "started": started, "finished": now(), "duration_s": round(t1 - t0, 3),
               "checks": list(ctx.checks), "metrics": dict(ctx.metrics), "evidence": list(ctx.evidence),
               "notes": list(ctx.notes), "usage": tel.window(t0, t1)}
-    if target.board and ctx.actor.endswith("board"):
+    if target.board and ctx.actor in (target.board.label, f"host script + {target.board.label}"):
         result["wifi_ping"] = target.board.wifi_quality(t0, t1)
     rec.log(f"{result['status']} {test['id']} in {result['duration_s']}s" +
             (f": {result['reason']}" if result["reason"] else ""),
@@ -267,7 +275,7 @@ def main():
     try:
         info = preflight(rec, cfg)
         set_run(rec, host=info)
-        if info["board"] and (a.no_board or not any(catalog.needs_board(t) for t in catalog.TESTS if t["id"] in only)):
+        if info["board"] and (a.no_board or not any(catalog.needs_board(t) or t["id"] == "L1" for t in catalog.TESTS if t["id"] in only)):
             no_board = "board not used in this run"
         elif info["board"]:
             b = None

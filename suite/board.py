@@ -238,13 +238,15 @@ class Board:
             time.sleep(0.2)
             got = b""
             try:
-                self.s.close()
+                with self.lock:
+                    self.s.close()
                 if not os.path.exists(self.port):
                     continue
                 time.sleep(1)
-                self._open()
-                self.s.baudrate = 9600  # changing the speed makes the driver really set it
-                self.s.baudrate = self.baud
+                with self.lock:
+                    self._open()
+                    self.s.baudrate = 9600  # changing the speed makes the driver really set it
+                    self.s.baudrate = self.baud
                 end = time.time() + 6  # the board reports once a second
                 while not self.halted and not (b'{"ev"' in got and got.endswith(b"\n")):
                     if self.closed or time.time() > end:

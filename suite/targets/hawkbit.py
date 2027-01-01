@@ -20,6 +20,8 @@ class Target(Tool):
     tuned = "file database, device-token login switched on, two tenants"
 
     def render_tool(self):
+        if self.board:
+            self.files.append("compose.lan.yml")
         self.pw_b = secrets.token_urlsafe(12)
         user = lambda pw, t: {"password": "{noop}" + pw, "roles": ["TENANT_ADMIN"], "tenant": t}
         self.env["E2E_HB_JSON"] = json.dumps({
@@ -247,12 +249,14 @@ class Target(Tool):
         ctx.sleep(40)
         more = self._offered(devs, set(first))
         ctx.check("no further wave starts while the first is silent", not more, 0, len(more))
-        ctx.evid("state of the rollout after 40 s of silence", self._state(r))
+        state = self._state(r)
+        ctx.evid("state of the rollout after 40 s of silence", state)
+        ctx.check("rollout auto-stopped (paused) on silent devices", state == "paused", "paused", state)
         ctx.note("It waits rather than stops: nothing marks the silent devices or raises an alarm, somebody has to look")
 
     # ---------- the real board, through the bridge ----------
     def _ota(self, ctx, image, obs, name, url=None, wait=150):
-        ctx.metric("ota_method", "hawkBit, with a bridge from its HTTP device API to MQTT")
+        ctx.metric("ota_method", "hawkBit DDI HTTP download triggered via MQTT bridge")
         img, cid = self.board.images[image], name
         if not hasattr(self, "_hb"):
             self._hb, self._ds = {}, {}
@@ -262,10 +266,11 @@ class Target(Tool):
             self._ds[image] = self.package("esp32", VERSIONS[image], img["data"])
         self.api("POST", f"/distributionsets/{self._ds[image]}/assignedTargets", [{"id": cid, "type": "forced"}])
         self._act, art = self.order(cid, self._hb[cid])
-        got = self._download(art, self._hb[cid])
-        ctx.check("hawkBit serves the exact image", hashlib.sha256(got).hexdigest() == img["sha256"], img["sha256"][:16],
-                  hashlib.sha256(got).hexdigest()[:16])
-        return super()._ota(ctx, image, obs, name, None, wait)
+        ctx.check("hawkBit advertises matching sha256", art["hashes"]["sha256"] == img["sha256"], img["sha256"][:16],
+                  art["hashes"]["sha256"][:16])
+        link = (art["_links"].get("download-http") or art["_links"].get("download"))["href"]
+        direct_url = link.replace("http://127.0.0.1:", f"http://{self.board.ip}:").replace("http://localhost:", f"http://{self.board.ip}:")
+        return super()._ota(ctx, image, obs, name, wait=wait, full_url=direct_url, auth=f"TargetToken {self._hb[cid]}")
 
     def _outcome(self, ctx, good):
         cid, tok = next(reversed(self._hb.items()))

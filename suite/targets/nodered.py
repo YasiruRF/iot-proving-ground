@@ -45,14 +45,9 @@ class Target(Tool):
         self._mqtt(rid, "devices/#", "never", "this is (not JavaScript")
         return "accepted; it only shows an error in the log and editor"
 
-    def avg_rule(self, rid, topic, out):
-        self._mqtt(rid, topic, out, "const now = Date.now(); const w = (context.get('w') || []).filter(x => now - x[0] < 5000);"
-                                    "w.push([now, msg.payload.temp]); context.set('w', w);"
-                                    "return {payload: {avg5: w.reduce((a, x) => a + x[1], 0) / w.length}};")
-
     def t_R2b(self, ctx):
-        super().t_R2b(ctx)
-        ctx.note("The window is a few lines of our own JavaScript; Node-RED has no built-in rolling average")
+        from ..core import Missing
+        raise Missing("Node-RED has no built-in windowed/rolling average node; it requires custom JavaScript in a Function node")
 
     def forward(self, rid, src, out):
         self._mqtt(rid, src, out, "return {payload: {dev: msg.topic, seq: msg.payload.seq, ts_ms: msg.payload.ts_ms}};")

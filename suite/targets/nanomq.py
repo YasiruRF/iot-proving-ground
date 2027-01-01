@@ -52,8 +52,8 @@ auth {{ allow_anonymous = false, no_match = deny, deny_action = ignore
     def t_M3(self, ctx):
         super().t_M3(ctx)
         if "256MB" in self.MQTT:
-            ctx.note("With NanoMQ's default 256 MB packet limit, Python's paho client cannot connect over MQTT 5: "
-                     "it wrongly rejects that value. The test kit works around it; your own paho services would not")
+            ctx.note("NanoMQ's default 256MB (268,435,456) exceeds the MQTT 5 spec limit (268,435,455) by 1 byte, "
+                     "breaking stock paho-mqtt clients; caught by the spec check above")
 
     def version(self):
         a = self.api("GET", "/brokers", must=False)[1]

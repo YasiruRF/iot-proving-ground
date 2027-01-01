@@ -1,0 +1,3 @@
+services:
+  hawkbit:
+    ports: ["${E2E_LAN}:${E2E_API}:8080"]

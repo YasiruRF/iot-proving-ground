@@ -63,6 +63,7 @@ async def device(job, i, d, start, out, res):
             await w.drain()
             res["sent"] += 1
         res["last_send"] = max(res["last_send"], time.perf_counter())
+        res["sent_done_t"] = max(res["sent_done_t"], time.time())
         end = time.time() + 10
         while pending and time.time() < end:
             await asyncio.sleep(0.05)
@@ -77,7 +78,7 @@ async def device(job, i, d, start, out, res):
 async def main():
     job = json.load(sys.stdin)
     res = {"connected": 0, "sent": 0, "unacked": 0, "ack_ms": [], "connect_errors": [],
-           "send_errors": [], "last_send": 0}
+           "send_errors": [], "last_send": 0, "sent_done_t": 0}
     start = {"go": asyncio.Event(), "t0": 0, "left": len(job["devices"])}
     with open(job["out"], "w") as out:
         tasks = [asyncio.create_task(device(job, i, d, start, out, res)) for i, d in enumerate(job["devices"])]

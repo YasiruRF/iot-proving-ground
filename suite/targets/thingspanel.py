@@ -130,6 +130,16 @@ class Target(Platform):
         v = json.loads(d["voucher"])
         return {"id": d["id"], "num": d["device_number"], "user": v["username"], "pw": v["password"]}
 
+    def device(self, ctx, suffix="dev", runtime=False):
+        if runtime:
+            name = f"{ctx.uid}-{suffix}"
+            self.devs[name] = self._register(name)
+            return name, self.login(name)[2]
+        return super().device(ctx, suffix, runtime=False)
+
+    def sync_new_devices(self):
+        self._prepare("--sync-scope")
+
     def new_device(self, ctx, name):
         if self.spare:
             d = self.spare.pop()
@@ -178,6 +188,9 @@ class Target(Platform):
             page += 1
             if len(rows) < 1000:
                 return sorted(((r["ts"], r["value"]) for r in out), key=lambda r: r[0])
+
+    def seq_count(self, name, since):
+        return len({int(v) for _, v in self._points(name, "seq", since) if str(v).lstrip("-").isdigit()})
 
     def history(self, name, since=0):
         rows = {}
@@ -229,6 +242,7 @@ class Target(Platform):
         raise Missing("HTTP access is an add-on, installed by a manager that needs control of Docker; left out here")
 
     def as_other_tenant(self, ctx, name):
+        ctx.note("Tenant B (bob@example.com) was inserted directly into PostgreSQL because this release has no API account that can create a second tenant")
         i = self.devs[name]["id"]
         go = lambda *a: self.api(*a, who="b", must=False, full=True)
         code, rows = go("GET", "/api/v1/device?page=1&page_size=1000")
@@ -257,11 +271,39 @@ class Target(Platform):
         ctx.check("reading belongs to the child device", seq(child) == [5], [5], seq(child))
         ctx.check("and not to the gateway", not seq(gw), 0, len(seq(gw)))
 
+    def t_M2(self, ctx):
+        ctx.evid("retained messages on fixed topics", "ThingsPanel PUBACKs retained messages on its own topics and silently drops them")
+        return super().t_M2(ctx)
+
+    b_M2 = t_M2
+
     def t_V2(self, ctx):
-        i = self.api("POST", "/api/v1/board", {"name": ctx.uid, "home_flag": "N", "config": json.dumps({"e2e": ctx.uid})})["id"]
+        name = self.device(ctx)[0]
+        d = self.sim(ctx, name)
+        ctx.simulated = False
+        d.pub(f"devices/{name}/telemetry", {"seq": 1, "temp": 25.5})
+        card = [{
+            "x": 0, "y": 0, "w": 6, "h": 4, "minW": 2, "minH": 2, "i": int(time.time() * 1000),
+            "data": {
+                "cardId": "reported-data", "type": "builtin", "title": f"E2E {ctx.uid}",
+                "config": {}, "layout": {"w": 6, "h": 4, "minW": 2, "minH": 2}, "basicSettings": {},
+                "dataSource": {
+                    "origin": "device", "isSupportTimeRange": True, "dataTimeRange": "1h",
+                    "isSupportAggregate": True, "dataAggregateRange": "1m", "systemSource": [],
+                    "deviceSource": [{"deviceId": self.devs[name]["id"], "metricsId": "temp",
+                                      "metricsName": "temp", "metricsType": "telemetry"}]
+                }
+            },
+            "moved": False
+        }]
+        i = self.api("POST", "/api/v1/board", {"name": ctx.uid, "home_flag": "N", "config": json.dumps(card)})["id"]
         back = self.api("GET", f"/api/v1/board/{i}")
-        ctx.check("dashboard created through the API and read back", json.loads(back["config"]).get("e2e") == ctx.uid, ctx.uid, back["config"])
-        ctx.note("Only the stored dashboard was checked, not how the page draws it")
+        stored = json.loads(back["config"])
+        ds = stored[0]["data"]["dataSource"]["deviceSource"][0] if isinstance(stored, list) and stored else {}
+        ctx.check("dashboard created with real card linked to device",
+                  ds.get("deviceId") == self.devs[name]["id"] and ds.get("metricsId") == "temp",
+                  {"deviceId": self.devs[name]["id"], "metricsId": "temp"}, ds)
+        ctx.note("Created and read back over the API; whether the page draws it was not checked automatically")
 
     # ---------- rules ----------
     def _rule(self, name, definition, must=True):

@@ -22,7 +22,7 @@ class Target(Platform):
     name = "thingsboard"
     label = "ThingsBoard CE"
     licence = "Apache-2.0"
-    tuned = "in-memory queue, one node; offline after 8 s without activity instead of the default 10 min; TLS added"
+    tuned = "in-memory queue, one node; TLS added"
     wrap = '{"ts":%TS%,"values":%BODY%}'
     services = ("postgres",)
     private = ("/api/tenant/devices?pageSize=1&page=0", "/api/alarms?pageSize=1&page=0", "/api/dashboard/serverTime/x")

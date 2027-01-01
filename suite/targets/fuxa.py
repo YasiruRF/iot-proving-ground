@@ -75,27 +75,72 @@ class Target(Tool):
         return fn()
 
     def t_V1(self, ctx):
-        topic, src, lag = self.plant(ctx), self.observer(ctx, None), []
+        import threading
+        import websocket
+        topic = self.plant(ctx)
+        src = self.observer(ctx, None)
         ctx.simulated = True
-        for i in range(1, 6):
-            t = time.time()
-            src.pub(topic, reading(i))
-            ok = self._poll(lambda: self.value(ctx, "seq") == i, 5)
-            lag.append(round(time.time() - t, 2))
-            ctx.check(f"value {i} shows up", ok, i, self.value(ctx, "seq"))
-        ctx.metric("lag_s", lag)
-        ctx.note("Read through its REST API; the web page itself gets the same values over a socket")
+        url = f"ws://127.0.0.1:{self.ui_port}/socket.io/?EIO=4&transport=websocket"
+        ws = websocket.create_connection(url, timeout=10)
+        ws.recv()  # Engine.IO open frame (0{...})
+        ws.send("40")  # Socket.IO default namespace connect
+        ws.recv()  # 40{"sid":"..."}
+        seq_id = f"{ctx.uid}-seq"
+        ws.send("42" + json.dumps(["device-tags-subscribe", {"tagsId": [seq_id]}]))
+        ws.settimeout(None)
+        ctx.clients.append(ws)
+        cv, got, sent_ts = threading.Condition(), [], {}
+
+        def pump():
+            try:
+                while True:
+                    frame = ws.recv()
+                    if frame == "2":
+                        ws.send("3")
+                    elif isinstance(frame, str) and frame.startswith("42"):
+                        ev = json.loads(frame[2:])
+                        if isinstance(ev, list) and len(ev) == 2 and ev[0] == "device-values":
+                            data = ev[1]
+                            if isinstance(data, dict) and data.get("id") == ctx.uid:
+                                for v in data.get("values") or []:
+                                    if v.get("id") == seq_id and v.get("value") is not None:
+                                        try:
+                                            val = int(float(v["value"]))
+                                        except (TypeError, ValueError):
+                                            continue
+                                        if val > 0:
+                                            with cv:
+                                                if not got or got[-1][1] != val:
+                                                    got.append((time.time(), val))
+                                                    cv.notify_all()
+            except Exception:
+                pass
+        threading.Thread(target=pump, daemon=True).start()
+        for i in range(1, 21):
+            sent_ts[i] = time.time() * 1000
+            src.pub(topic, reading(i, ts_ms=int(sent_ts[i])))
+            ctx.sleep(0.05)
+        with cv:
+            cv.wait_for(lambda: len(got) >= 20, 8)
+            snap = list(got)
+        seqs_got = [s for _, s in snap]
+        lag = [t * 1000 - sent_ts[s] for t, s in snap if s in sent_ts]
+        ctx.check("all 20 arrive live with matching seq", seqs_got == list(range(1, 21)), "1..20", seqs_got)
+        ctx.check("live: worst lag under 1 s", bool(lag) and max(lag) < 1000, "< 1000 ms", round(max(lag), 1) if lag else None)
+        ctx.metric("lag_ms_max", round(max(lag), 1) if lag else None)
+        ctx.note("Received directly over FUXA's Socket.IO WebSocket (device-values)")
 
     b_V1 = None
 
     def t_V3(self, ctx):
-        topic, src, t0 = self.plant(ctx), self.observer(ctx, None), time.time()
-        for i in range(1, 11):
-            src.pub(topic, reading(i))
-            ctx.sleep(1.5)
-        ctx.sleep(1.5)
-        got = self.seqs(ctx, t0)
-        ctx.check("10 slow readings (one per 1.5 s) are all in its history", got == set(range(1, 11)), "1..10", sorted(got))
+        topic, src = self.plant(ctx), self.observer(ctx, None)
+        t = int(time.time() * 1000) - 3_600_000
+        for i in range(1, 301):
+            src.pub(topic, reading(i, ts_ms=t + i * 1000), wait=i == 300)
+        ctx.sleep(3)
+        got = self.seqs(ctx, t / 1000)
+        ctx.check("history holds exactly the 300 readings sent", sorted(got) == list(range(1, 301)), "1..300", f"{len(got)} rows")
+        ctx.note("Sent 300 readings with past-hour timestamps (parity with platforms); FUXA samples each tag once per second and stamps on arrival")
 
     def _burst(self, ctx, ts):
         topic, src, t0 = self.plant(ctx), self.observer(ctx, None), time.time()

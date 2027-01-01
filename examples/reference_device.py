@@ -47,7 +47,7 @@ class Device:
 
     def boot(self):
         self.count, self.kept = 0, {}
-        self.started, self.seq, self.acked, self.pending, self.early = time.monotonic(), 0, 0, {}, set()
+        self.started, self.seq, self.acked, self.pending, self.early, self.last_ts = time.monotonic(), 0, 0, {}, set(), 0
         self.clock, self.up, self.hot, self.stage, self.downs = None, False, 0, None, 0
         self.saved["boots"] += 1
         self.save()
@@ -150,10 +150,11 @@ class Device:
             self.emit("mqtt_down", at_ms=self.ms())
 
     def on_ack(self, m, _, mid, *__):
-        if self.pending.pop(mid, None):
-            self.acked += 1
-        else:
-            self.early.add(mid)
+        with self.lock:
+            if self.pending.pop(mid, None):
+                self.acked += 1
+            else:
+                self.early.add(mid)
 
     def on_message(self, m, _, msg):
         try:
@@ -179,6 +180,9 @@ class Device:
         cfg, st = self.saved["cfg"], self.stage
         self.seq += 1
         ts = int(time.monotonic() * 1000 + self.clock)
+        if ts <= self.last_ts:
+            ts = self.last_ts + 1
+        self.last_ts = ts
         r = {"seq": self.seq, "ts_ms": ts, "temp": round(27 + random.random() + self.hot, 2), "hum": 61.5, "vib": 0.4, "batt": 3.9,
              "heap_free": 200000, "boot": self.saved["boots"], "stage": st["n"] if st else 0}
         if st:
@@ -187,10 +191,12 @@ class Device:
                 r["pad"] = "x" * max(0, st["pad"] - len(json.dumps(r)) - 10)
         b = json.dumps(r, separators=(",", ":"))
         info = self.client.publish(cfg["t_tele"], (cfg.get("wrap") or "%BODY%").replace("%TS%", str(ts)).replace("%BODY%", b), qos=1)
-        self.pending[info.mid] = self.seq
-        if info.mid in self.early and self.pending.pop(info.mid, None):  # the answer beat us to it
-            self.acked += 1
-        self.early.clear()
+        with self.lock:
+            if info.mid in self.early:  # the answer beat us to it
+                self.early.discard(info.mid)
+                self.acked += 1
+            else:
+                self.pending[info.mid] = self.seq
 
     def run_stage(self):
         st, now = self.stage, time.monotonic()
@@ -199,9 +205,12 @@ class Device:
             if now < st["until"] and not (st["count"] and made >= st["count"]):
                 return True
             st["drain"], st["ms"] = now, int((now - st["t0"]) * 1000)
-        if not self.pending or now - st["drain"] > 30:
+        with self.lock:
+            pending_n = len(self.pending)
+            acked_now = self.acked
+        if not pending_n or now - st["drain"] > 30:
             self.emit("stage_end", n=st["n"], ms=st["ms"], first_seq=st["first"], last_seq=st["last"], made=made,
-                      acked=self.acked - st["acked0"], unacked=len(self.pending), resent=0, disconnects=self.downs - st["downs0"],
+                      acked=acked_now - st["acked0"], unacked=pending_n, resent=0, disconnects=self.downs - st["downs0"],
                       drain_ms=int((now - st["drain"]) * 1000))
             self.stage = None
         return False
@@ -226,14 +235,18 @@ class Device:
             # no readings before the clock is set; they are queued while the server is away
             if self.client and self.saved["cfg"].get("t_tele") and self.clock is not None and sampling and (self.up or self.seq):
                 rate = self.stage["rate"] if self.stage else 1000 / self.saved["interval_ms"]
-                if now >= due and (rate > 0 or len(self.pending) < 32):
+                with self.lock:
+                    pend = len(self.pending)
+                if now >= due and (rate > 0 or pend < 32):
                     self.reading()
                     due = max(due + (1 / rate if rate > 0 else 0), now - 0.2)
             else:
                 due = now
             if now - stats >= 1:
                 stats = now
-                self.emit("stats", up_ms=self.ms(), mqtt=self.up, seq=self.seq, acked=self.acked, waiting=len(self.pending))
+                with self.lock:
+                    pend, acked_now = len(self.pending), self.acked
+                self.emit("stats", up_ms=self.ms(), mqtt=self.up, seq=self.seq, acked=acked_now, waiting=pend)
             time.sleep(0.002)
 
 

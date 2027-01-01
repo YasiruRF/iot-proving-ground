@@ -151,6 +151,7 @@ static const char *cpuJson(const int *v) {
   return b;
 }
 static volatile int burnMode;  // 0 off, 1 = 100% below networking, 2 = ~90% above networking
+static volatile uint32_t burnUntil;
 static TaskHandle_t burner[2];
 static void burn(void *) {
   volatile float x = 1;
@@ -161,6 +162,7 @@ static void burn(void *) {
     } else if (m == 1) {
       for (int i = 0; i < 2000; i++) x = x * 1.0001f + 0.1f;
     } else {
+      if (burnUntil && (int32_t)(millis() - burnUntil) >= 0) { vTaskDelay(20); continue; }
       int64_t end = esp_timer_get_time() + 18000;
       while (esp_timer_get_time() < end) x = x * 1.0001f + 0.1f;
       vTaskDelay(2);
@@ -169,6 +171,7 @@ static void burn(void *) {
 }
 static void setBurn(int m) {
   if (m == burnMode) return;
+  if (!m) burnUntil = 0;
   if (m) disableCore0WDT();  // the idle task is starved on purpose
   for (int c = 0; c < CORES; c++) vTaskPrioritySet(burner[c], m == 2 ? 20 : 1);  // lwIP is 18, MQTT 5
   burnMode = m;
@@ -311,7 +314,7 @@ static void netTask(void *) {
 }
 
 // ---------- OTA ----------
-static char otaUrl[300], otaSha[65];
+static char otaUrl[300], otaSha[65], otaAuth[160];
 static volatile bool otaBusy;
 static const char *download() {
   static char buf[1024];
@@ -336,6 +339,7 @@ static const char *download() {
     char range[32];
     snprintf(range, sizeof range, "bytes=%d-", total);
     if (total) esp_http_client_set_header(h, "Range", range);
+    if (otaAuth[0]) esp_http_client_set_header(h, "Authorization", otaAuth);
     if (esp_http_client_open(h, 0) != ESP_OK) net = "http connect";
     else {
       int len = esp_http_client_fetch_headers(h), code = esp_http_client_get_status_code(h);
@@ -413,11 +417,13 @@ static void onCommand(const char *topic, int topicLen, const char *data, int len
   if (find(j, "ota") && !otaBusy) {
     findStr(j, "ota", otaUrl, sizeof otaUrl);
     findStr(j, "sha256", otaSha, sizeof otaSha);
+    findStr(j, "auth", otaAuth, sizeof otaAuth);
     startOta();
   } else if (cfg.fwUrl[0] && find(j, "fw_version") && find(j, "fw_checksum") && !otaBusy) {
     char v[40];
     findStr(j, "fw_version", v, sizeof v);
     findStr(j, "fw_checksum", otaSha, sizeof otaSha);
+    otaAuth[0] = 0;
     if (strcmp(v, FW_VERSION)) {
       String u = cfg.fwUrl;
       u.replace("%V%", v);
@@ -528,9 +534,10 @@ static void startStage(cJSON *j) {
   st.ms = num(j, "secs", 20) * 1000;
   st.acked0 = acked; st.fail0 = enqFail; st.resent0 = resent; st.dropped0 = dropped; st.downs0 = downs;
   st.heapMin = st.bigMin = SIZE_MAX;
+  st.start = millis();
+  burnUntil = st.start + st.ms;
   setBurn(st.cpu);
   for (int c = 0; c < CORES; c++) { st.ticks0[c] = ticks[c]; st.busy0[c] = busy[c]; }
-  st.start = millis();
   allocFails = 0;
   st.sampling = true;
   st.n = num(j, "n", 99);

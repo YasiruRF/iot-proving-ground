@@ -292,7 +292,7 @@ class Platform(Broker):
         return Client(ctx, cid, w.get("user", user), w.get("mqtt_password", pw), self.port, v5=self.v5)
 
     def t_D1(self, ctx):
-        a, b = self.device(ctx)[0], self.device(ctx, "two")[0]
+        a, b = self.device(ctx, runtime=True)[0], self.device(ctx, "two", runtime=True)[0]
         ctx.check("credentials are unique", self.login(a) != self.login(b), True, True)
         ok, why = Device(ctx, self, a).connect(must=False)
         ctx.check("new credentials are accepted", ok, "Success", why)
@@ -361,6 +361,7 @@ class Platform(Broker):
         dt = round(time.time() - t0, 2)
         ctx.check("shows offline after keepalive expiry", ok, "offline", self._status(obs, name))
         ctx.check("within 1.5x keepalive plus 5 s", dt <= ka * 1.5 + 5, f"<= {ka * 1.5 + 5}s", f"{dt}s")
+        ctx.check("not before the keepalive ran out", dt >= ka, f">= {ka}s", f"{dt}s")
         ctx.metric("offline_after_s", dt)
 
     def t_H4(self, ctx):
@@ -685,14 +686,34 @@ class Platform(Broker):
             out.append({"cid": cid, "user": user, "password": pw, "topic": self.topic(name, "telemetry"), "wrap": self.wrap})
         return out
 
-    def load_stored(self, ctx, fleet, want, secs):
-        """Returns (distinct readings in storage, seconds until they were all there)"""
+    def seq_count(self, name, since):
+        return len({r.get("seq") for r in self.history(name, since)})
+
+    def load_stored(self, ctx, fleet, want, secs, sent_done_t=None):
+        """Returns (distinct readings in storage, seconds until they were all there)."""
         from concurrent.futures import ThreadPoolExecutor
-        t0, since = time.time(), time.time() - secs - 60
-        count = lambda f: len({r.get("seq") for r in self.history(f[0], since)})
+        ref_t = sent_done_t or time.time()
+        since = ref_t - secs - 60
+        n_devs = len(fleet)
+        per_dev = want // n_devs if n_devs else 0
+        indices = sorted({0, n_devs // 4, n_devs // 2, (3 * n_devs) // 4, n_devs - 1}) if n_devs else []
+        canaries = [fleet[i] for i in indices]
+
+        while time.time() - ref_t < 30:
+            if not canaries or all(self.seq_count(f[0], since) >= per_dev for f in canaries):
+                break
+            time.sleep(0.2)
+        canary_lag = max(0.0, time.time() - ref_t)
+
+        first = True
         while True:
+            sweep_start = time.time()
             with ThreadPoolExecutor(8) as ex:
-                n = sum(ex.map(count, fleet))
-            if n >= want or time.time() - t0 > 30:
-                return n, round(time.time() - t0, 1)
-            time.sleep(1)
+                total = sum(ex.map(lambda f: self.seq_count(f[0], since), fleet))
+            if total >= want:
+                lag = canary_lag if first else max(canary_lag, sweep_start - ref_t)
+                return total, round(lag, 2)
+            first = False
+            if time.time() - ref_t >= 30:
+                return total, round(max(canary_lag, time.time() - ref_t), 2)
+            time.sleep(0.5)

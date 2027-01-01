@@ -116,8 +116,9 @@ class BoardTests:
 
     def b_H3_PWR(self, ctx):
         name, obs, _ = self.join(ctx, keepalive=6)
+        iv_mark = self.board.mark()
         obs.pub(f"devices/{name}/config", {"interval_ms": 700})
-        self.board.wait("interval", 0, 5, lambda e: e["ms"] == 700)
+        self.board.wait("interval", iv_mark, 10, lambda e: e["ms"] == 700)
         before = self.board.hello
         # a platform without online status says so here, before anyone is asked to pull the plug
         obs.wait(lambda: self._status(obs, name) == "online", 5)
@@ -140,7 +141,7 @@ class BoardTests:
         finally:
             ctx.prompt(None)
         up = self.board.wait_mqtt(mark, 60)
-        h = self.board.hello
+        h = self.board.wait("hello", mark, 15)
         ctx.metric("cold_boot_to_mqtt_ready_ms", up["at_ms"])
         ctx.check("it was a real cold boot", h["reset"] == "POWERON", "POWERON", h["reset"])
         ctx.check("saved settings survived", h["nvs_ok"] and h["cfg"] and h["cid"] == name and h["interval_ms"] == 700,
@@ -289,17 +290,21 @@ class BoardTests:
         mark = self.board.mark()
         for i in range(5):
             self.device(ctx, f"new{i}", runtime=self.has_login)
+        self.sync_new_devices()
         ctx.sleep(2)
         ctx.check("board stayed connected while 5 devices were added", not self.board.since(mark, "mqtt_down"),
                   "0 disconnects", len(self.board.since(mark, "mqtt_down")))
         self.flowing(ctx, obs, name, "afterwards")
 
     # ---------- firmware updates ----------
-    def _ota(self, ctx, image, obs, name, url=None, wait=150):
+    def _ota(self, ctx, image, obs, name, url=None, wait=150, full_url=None, auth=None):
         img = self.board.images[image]
         mark, t0 = self.board.mark(), time.time()
         url = url or f"http://{self.board.ip}:{self.cfg['ports']['firmware']}"
-        obs.pub(f"devices/{name}/cmd", {"id": ctx.uid, "ota": f"{url}/{image}.bin", "sha256": img["sha256"]})
+        cmd = {"id": ctx.uid, "ota": full_url or f"{url}/{image}.bin", "sha256": img["sha256"]}
+        if auth:
+            cmd["auth"] = auth
+        obs.pub(f"devices/{name}/cmd", cmd)
         e = self.board.wait(("ota_written", "ota_fail"), mark, wait)
         ok = ctx.check("image downloaded, hash verified, written", e["ev"] == "ota_written", "ota_written",
                        e.get("why", e["ev"]))
@@ -371,7 +376,8 @@ class BoardTests:
         if lock is None:
             ctx.note("H4 was not run, so the rollback timeout was not compared with the re-login delay")
         else:
-            ctx.check("rollback timeout exceeds the re-login delay (H4)", 30 > lock, f"> {lock}s", "30s")
+            ok = isinstance(lock, (int, float)) and 30 > lock
+            ctx.check("rollback timeout exceeds the re-login delay (H4)", ok, f"> {lock}s", "30s")
 
     # ---------- stress ----------
     def _b1(self, ctx, **kw):
@@ -430,6 +436,8 @@ class BoardTests:
         self._b1(ctx, port=self.tls_port, ca=(self.runtime / "ca.crt").read_text())
 
     def b_NET1(self, ctx):
+        self.board.need("load")
+        self.board.need("ota")
         p, loss = self.cfg["ports"]["netem"], self.cfg["net1_loss_pct"]
         ctx.log(f"starting a proxy that drops {loss}% of packets")
         self.env.update(E2E_LOSS=loss, E2E_NM=p["mqtt"], E2E_NH=p["http"], E2E_FW=f"{self.board.ip}:{self.cfg['ports']['firmware']}")
@@ -455,6 +463,9 @@ class BoardTests:
 
     def board_load(self, ctx, secs):
         """For L1: run the board at 20 msg/s next to the simulated fleet. Returns a finisher."""
+        if "stage" not in self.board.caps:
+            ctx.note(f"{self.board.label} does not offer 'stage'; L1 ran without a device alongside")
+            return None
         name, obs, _ = self.join(ctx)
         mark = self.board.mark()
         self.board.send(cmd="stage", n=99, rate=20, secs=secs)

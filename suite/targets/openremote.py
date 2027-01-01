@@ -113,12 +113,7 @@ class Target(Platform):
         self.api("POST", "/asset/user/link", [{"id": {"realm": R, "userId": u, "assetId": i}}])
         return {"id": i, "user": u, "secret": secret, "made": time.time()}
 
-    def _settle(self, name):
-        """OpenRemote drops a user's connections a few seconds after its account was changed."""
-        time.sleep(max(0, self.devs[name].get("made", 0) + 5 - time.time()))
-
     def login(self, name):
-        self._settle(name)
         return name, f"{R}:{name}", self.devs[name]["secret"]
 
     def topic(self, name, kind):
@@ -130,7 +125,9 @@ class Target(Platform):
 
     def encode(self, name, kind, body, rid):
         if kind == "telemetry" and isinstance(body, dict):
-            body = {"timestamp": body.get("ts_ms") or int(time.time() * 1000), "value": body}
+            if "ts_ms" in body:
+                return self.topic(name, kind), {"timestamp": body["ts_ms"], "value": body}
+            return f"{R}/{name}/writeattributevalue/reading/{self.devs[name]['id']}", body
         return (self.topic(name, kind), body) if kind != "status" else None
 
     def decode(self, name, topic, payload):

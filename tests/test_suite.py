@@ -15,9 +15,10 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from suite import board, catalog, runner, setup  # noqa: E402
-from suite.core import Blocked  # noqa: E402
+from suite import board, catalog, mqttc, runner, setup, telemetry  # noqa: E402
+from suite.core import Blocked, Ctx  # noqa: E402
 from suite.external import ExternalDevice  # noqa: E402
+from suite.targets import broker_board, platform, thingspanel  # noqa: E402
 
 
 class Rec:
@@ -51,9 +52,9 @@ class Basics(unittest.TestCase):
     def test_local_config_wins(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(runner, "ROOT", Path(d)), mock.patch.dict(os.environ):
             os.environ.pop("E2E_CONFIG", None)
-            Path(d, "config.json").write_text('{"a": 1, "ports": {"x": 1, "y": 2}}')
-            Path(d, "config.local.json").write_text('{"a": 2, "ports": {"y": 3}}')
-            self.assertEqual(runner.load_cfg(), {"a": 2, "ports": {"x": 1, "y": 3}})
+            Path(d, "config.json").write_text('{"a": 1, "ports": {"x": 1, "y": 2, "broker": {"mqtt": 1883, "ws": 9001}}}')
+            Path(d, "config.local.json").write_text('{"a": 2, "ports": {"y": 3, "broker": {"mqtt": 2883}}}')
+            self.assertEqual(runner.load_cfg(), {"a": 2, "ports": {"x": 1, "y": 3, "broker": {"mqtt": 2883, "ws": 9001}}})
 
     def test_chips(self):
         for name, want in (("ESP32-D0WD-V3", "ESP32"), ("ESP32-PICO-D4", "ESP32"), ("ESP32-S3 (QFN56)", "ESP32-S3"),
@@ -134,6 +135,141 @@ class OwnDevice(unittest.TestCase):
                 p.terminate()
                 p.wait()
                 p.stdout.close()
+
+
+class AuditFixes(unittest.TestCase):
+    def test_b_F3b_handles_string_lockout(self):
+        class FakeTarget(broker_board.BoardTests):
+            name = "fake"
+            def __init__(self):
+                self.rec = Rec()
+                self.rec.state["results"] = {"fake": {"H4": {"metrics": {"relogin_lockout_s": "over 100"}}}}
+                self.board = types.SimpleNamespace(since=lambda mark, ev: [{"code": 4}])
+            def no_login(self, ctx): pass
+            def _rollback(self, ctx, image, health=30): return 0
+        t = FakeTarget()
+        ctx = Ctx(t.rec, {"id": "F3b"}, t)
+        t.b_F3b(ctx)
+        checks = {c["name"]: c["ok"] for c in ctx.checks}
+        self.assertFalse(checks["rollback timeout exceeds the re-login delay (H4)"])
+
+    def test_b_H3_PWR_uses_fresh_interval_mark_and_waits_for_post_replug_hello(self):
+        events = [
+            {"ev": "interval", "ms": 700, "t": 1.0},  # stale from earlier test
+            {"ev": "hello", "fw": "1.0.0", "reset": "SOFTWARE", "boots": 5, "nvs_ok": True, "cfg": True, "cid": "d1", "interval_ms": 700, "t": 2.0},
+        ]
+        waits = []
+        class FakeBoard:
+            hello = events[1]
+            def mark(self): return len(events)
+            def wait(self, ev, mark, timeout, pred=lambda e: True):
+                waits.append((ev, mark))
+                if ev == "interval":
+                    self.assert_mark = mark
+                    return {"ev": "interval", "ms": 700, "t": 10.0}
+                if ev == "unplugged":
+                    return {"ev": "unplugged", "t": 11.0}
+                if ev == "plugged":
+                    return {"ev": "plugged", "t": 12.0}
+                if ev == "hello":
+                    return {"ev": "hello", "fw": "1.0.0", "reset": "POWERON", "boots": 6, "nvs_ok": True, "cfg": True, "cid": "d1", "interval_ms": 700, "t": 13.0}
+                raise AssertionError(ev)
+            def wait_mqtt(self, mark, timeout=40):
+                waits.append(("mqtt_up", mark))
+                # simulate mqtt_up arriving before self.hello updated from resent hello
+                return {"ev": "mqtt_up", "at_ms": 2500, "t": 13.1}
+            def since(self, mark, ev=None):
+                return []
+        class FakeObs:
+            def pub(self, *a, **kw): pass
+            def wait(self, pred, timeout): return True
+            def got(self, topic): return [{"payload": json.dumps({"ts_ms": time.time() * 1000 + 1000}).encode()}]
+        class FakeTarget(broker_board.BoardTests):
+            label = "Fake"
+            cfg = {"power_cut_wait_s": 5}
+            def __init__(self):
+                self.board = FakeBoard()
+            def join(self, ctx, **kw): return "d1", FakeObs(), 0
+            def _status(self, obs, name): return "online"
+        t = FakeTarget()
+        ctx = Ctx(Rec(), {"id": "H3-PWR"}, t)
+        with mock.patch.object(ctx, "sleep", lambda s: None):
+            t.b_H3_PWR(ctx)
+        iv_wait = [m for ev, m in waits if ev == "interval"][0]
+        hello_wait = [m for ev, m in waits if ev == "hello"][0]
+        self.assertGreater(iv_wait, 0)
+        self.assertGreater(hello_wait, 0)
+        self.assertTrue(all(c["ok"] for c in ctx.checks), ctx.checks)
+
+    def test_thingspanel_runtime_device_bypasses_spare(self):
+        tp = thingspanel.Target.__new__(thingspanel.Target)
+        tp.spare = [{"id": "s1", "num": "n1", "user": "u1", "pw": "p1"}]
+        tp.devs = {}
+        tp._register = lambda name: {"id": "new1", "num": "n2", "user": "u2", "pw": "p2"}
+        tp.api = lambda *a, **kw: None
+        ctx = Ctx(Rec(), {"id": "C0"}, tp)
+        name, pw = tp.device(ctx, "dev", runtime=True)
+        self.assertEqual(pw, "p2")
+        self.assertEqual(len(tp.spare), 1)
+        self.assertEqual(tp.devs[name]["id"], "new1")
+
+    def test_load_stored_canary_lag_excludes_sweep_time(self):
+        class FakePlatform(platform.Platform):
+            def __init__(self):
+                self.calls = 0
+            def seq_count(self, name, since):
+                self.calls += 1
+                if self.calls > 5:
+                    time.sleep(0.05)  # simulate slow 200-device REST sweep
+                return 10
+        p = FakePlatform()
+        fleet = [(f"d{i}", "pw") for i in range(20)]
+        sent_done_t = time.time() - 0.5  # simulate 0.5s ACK drain inside loadgen
+        n, lag_s = p.load_stored(None, fleet, want=200, secs=1, sent_done_t=sent_done_t)
+        self.assertEqual(n, 200)
+        self.assertGreaterEqual(lag_s, 0.45)
+        self.assertLess(lag_s, 0.7)  # sweep slept >0.1s+ across 20 devices, must NOT inflate lag past canary
+
+    def test_external_device_net1_and_board_load(self):
+        dev = types.SimpleNamespace(label="My Pico W", caps=set())
+        def need(cap):
+            if cap not in dev.caps:
+                raise Blocked(f"missing {cap}")
+        dev.need = need
+        class FakeTarget(broker_board.BoardTests):
+            board = dev
+        t = FakeTarget()
+        ctx = Ctx(Rec(), {"id": "NET1"}, t)
+        with self.assertRaises(Blocked):
+            t.b_NET1(ctx)
+        self.assertIsNone(t.board_load(ctx, 5))
+
+    def test_docker_stats_parses_binary_and_decimal_units(self):
+        sample = "\n".join([
+            "111111111111aaaa 12.5% 256MiB / 4GiB",
+            "222222222222bbbb 1.0% 2GiB / 4GiB",
+            "333333333333cccc 0.5% 500MB / 1GB",
+            "444444444444dddd 0.1% 1024kB / 1GB",
+        ])
+        got = telemetry.Telemetry.parse_docker_stats(sample)
+        self.assertAlmostEqual(got["111111111111"]["mem_mb"], 256.0, places=1)
+        self.assertAlmostEqual(got["222222222222"]["mem_mb"], 2048.0, places=1)
+        self.assertAlmostEqual(got["333333333333"]["mem_mb"], 476.8, places=1)
+        self.assertAlmostEqual(got["444444444444"]["mem_mb"], 1.0, places=1)
+
+    def test_mqttc_records_invalid_max_packet_size(self):
+        from paho.mqtt.packettypes import PacketTypes
+        from paho.mqtt.properties import Properties
+        props = Properties(PacketTypes.CONNACK)
+        props.MaximumPacketSize = 268435456
+        self.assertEqual(props.MaximumPacketSize, 268435455)
+        self.assertEqual(props._bad_max_packet_size, 268435456)
+        ctx = Ctx(Rec(), {"id": "M3"}, types.SimpleNamespace(port=1883, port5=1883))
+        cli = mqttc.Client(ctx, "cid", port=1883, v5=True)
+        rc = types.SimpleNamespace(is_failure=False)
+        cli._conn(cli.c, None, None, rc, props)
+        self.assertTrue(cli.spec_violations)
+        self.assertIn("268435456", cli.spec_violations[0])
 
 
 if __name__ == "__main__":

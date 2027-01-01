@@ -536,6 +536,7 @@ class Broker(BoardTests, BaseTarget):
         obs.pub(f"t/{ctx.uid}", reading(1), props=props)
         obs.wait(lambda: obs.msgs, 5)
         got = obs.msgs[0]["props"] if obs.msgs else None
+        ctx.check("broker's MQTT 5 Maximum Packet Size is valid (<= 268435455)", not obs.spec_violations, "valid", obs.spec_violations)
         ctx.check("user properties arrive unchanged", got == props, props, got)
 
     def t_M4(self, ctx):
@@ -660,12 +661,16 @@ class Broker(BoardTests, BaseTarget):
             ctx.check("setting is delivered again after a restart", again.msgs, 1, len(again.msgs))
         ctx.note("Saving the setting in the device's own flash is checked on the real board")
 
+    def sync_new_devices(self):
+        """Hook for platforms that need a sync step before newly created devices receive commands."""
+
     def t_C3(self, ctx):
         name, pw = self.device(ctx)
         d = self.sim(ctx, name, pw)
         for i in range(5):
             self.device(ctx, f"new{i}", runtime=self.has_login)
             d.pub(f"devices/{name}/telemetry", reading(i))
+        self.sync_new_devices()
         ctx.sleep(1)
         ctx.check("existing connection stayed up while 5 devices were added", not d.disconnects and len(d.connects) == 1,
                   "0 disconnects", len(d.disconnects))
@@ -800,9 +805,9 @@ class Broker(BoardTests, BaseTarget):
         r = json.loads(p.stdout)
         want = int(n * rate * secs)
         if self.stores:
-            uniq, lag_s = self.load_stored(ctx, fleet, r["sent"], secs)
+            uniq, lag_s = self.load_stored(ctx, fleet, r["sent"], secs, sent_done_t=r.get("sent_done_t"))
             lag = [lag_s * 1000]
-            ctx.note("Lag here is how long after the last message everything was in storage")
+            ctx.note("Lag measures time from last publish until canary devices and full fleet are verified in storage")
         else:
             obs.wait(lambda: len(obs.msgs) >= r["sent"], 15)
             got = obs.got()
@@ -822,6 +827,6 @@ class Broker(BoardTests, BaseTarget):
         ctx.check("worst lag under 5 s", lag and lag[-1] < 5000, "< 5000 ms", round(lag[-1], 1) if lag else None)
         if finish:
             finish()
-            ctx.actor = "host script + ESP32 board"
+            ctx.actor = f"host script + {self.board.label}"
         else:
             ctx.note(f"The ESP32 did not run alongside: {self.no_board}")

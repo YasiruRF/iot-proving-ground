@@ -130,7 +130,10 @@ class Target(Platform):
             body = {kind: body}
         if not isinstance(body, dict):
             return t, body
-        return t, {"timestamp": body.get("ts_ms") or int(time.time() * 1000), "properties": body}
+        msg = {"properties": body}
+        if "ts_ms" in body:
+            msg["timestamp"] = body["ts_ms"]
+        return t, msg
 
     def decode(self, name, topic, payload):
         p = {k: v for k, v in (json.loads(payload).get("properties") or {}).items()}
@@ -144,15 +147,31 @@ class Target(Platform):
     wrap = '{"timestamp":%TS%,"properties":%BODY%}'
 
     def _points(self, name, prop, since=0):
-        out, page = [], 0
+        out, seen, cur_since, page = [], set(), int(since * 1000), 0
         while True:
             r = self.api("POST", f"/device/instance/{name}/property/{prop}/_query", {
                 "pageIndex": page, "pageSize": 1000, "sorts": [{"name": "timestamp", "order": "asc"}],
-                "terms": [{"column": "timestamp", "termType": "gte", "value": int(since * 1000)}]})
-            out += r["data"]
-            page += 1
-            if len(r["data"]) < 1000 or page > 9:  # Elasticsearch stops at 10,000 rows per question
+                "terms": [{"column": "timestamp", "termType": "gte", "value": cur_since}]})
+            batch = r["data"]
+            added = 0
+            for p in batch:
+                key = (p["timestamp"], json.dumps(p["value"], sort_keys=True))
+                if key not in seen:
+                    seen.add(key)
+                    out.append(p)
+                    added += 1
+            if len(batch) < 1000:
                 return out
+            if page >= 9:  # Elasticsearch stops at 10,000 rows per query window; advance gte
+                if not added:
+                    return out
+                cur_since = batch[-1]["timestamp"]
+                page = 0
+            else:
+                page += 1
+
+    def seq_count(self, name, since):
+        return len({p["value"] for p in self._points(name, "seq", since)})
 
     def history(self, name, since=0):
         rows = {}
@@ -209,6 +228,7 @@ class Target(Platform):
                          {"Authorization": "Bearer " + self.devs[name]["key"]})[0]
 
     def as_other_tenant(self, ctx, name):
+        ctx.note("JetLinks CE has no multi-tenancy (Pro only); this checks user-level isolation between two users in the same instance")
         ctx.evid("user B", "a second user with the same rights on devices, not on any of A's data")
         go = lambda *a: self.api(*a, who="b", must=False, full=True)
         code, rows = go("POST", "/device/instance/_query", {"terms": [{"column": "id", "value": name}]})

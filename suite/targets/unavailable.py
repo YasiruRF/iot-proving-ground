@@ -8,7 +8,8 @@ class Unavailable(BaseTarget):
     checked = "2027-01-01"
 
     def up(self):
-        raise Blocked(f"{self.label} cannot be installed from official sources (checked {self.checked}): {self.why}")
+        raise Blocked(f"{self.label} cannot be installed from official prebuilt Docker images (checked {self.checked}): "
+                      f"{self.why}. Building from source is not yet scripted in this suite")
 
     def down(self):
         """Nothing was started."""

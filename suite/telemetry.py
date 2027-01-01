@@ -28,7 +28,8 @@ class Telemetry:
         self.containers = {}  # name -> full container id
         self.prev = {}
         self.gpu = None
-        self.cgroups, self.asking, self.dstats = False, False, {}
+        self.cgroups = Path("/sys/fs/cgroup/cgroup.controllers").exists()
+        self.asking, self.dstats = False, {}
         self.stop = threading.Event()
         self.proc = None
         threading.Thread(target=self._gpu, daemon=True).start()
@@ -49,16 +50,12 @@ class Telemetry:
 
     def _container(self, name, cid):
         """Read cgroup v2 directly: cheap, and survives container restarts. Elsewhere (Docker Desktop) ask `docker stats`."""
-        d = next((p for p in (Path(f"/sys/fs/cgroup/system.slice/docker-{cid}.scope"), Path(f"/sys/fs/cgroup/docker/{cid}")) if p.exists()), None)
-        if d:
-            self.cgroups = True
-        elif not self.cgroups:
+        if not self.cgroups:
             if not self.asking:
                 self.asking = True
                 threading.Thread(target=self._docker_stats, daemon=True).start()
             return self.dstats.get(cid[:12], {"running": False, "cpu_pct": None, "mem_mb": None})
-        else:
-            d = Path("/nonexistent")
+        d = next((p for p in (Path(f"/sys/fs/cgroup/system.slice/docker-{cid}.scope"), Path(f"/sys/fs/cgroup/docker/{cid}")) if p.exists()), Path("/nonexistent"))
         try:
             usec = int((d / "cpu.stat").read_text().split("usage_usec ")[1].split()[0])
             mem = int((d / "memory.current").read_text())
@@ -73,16 +70,21 @@ class Telemetry:
             cpu = round((usec - last[1]) / 1e4 / (t - last[0]), 1)  # 100% = one core, as docker stats
         return {"running": True, "cpu_pct": cpu, "mem_mb": round((mem - cache) / 1048576, 1)}
 
+    @staticmethod
+    def parse_docker_stats(text):
+        unit = {"B": 1 / 1048576, "KiB": 1 / 1024, "MiB": 1, "GiB": 1024, "TiB": 1048576,
+                "kB": 1000 / 1048576, "MB": 1e6 / 1048576, "GB": 1e9 / 1048576, "TB": 1e12 / 1048576}
+        rows = {}
+        for line in text.splitlines():
+            m = re.match(r"(\w{12})\w* ([\d.]+)% ([\d.]+)(TiB|GiB|MiB|KiB|TB|GB|MB|kB|B)", line)
+            if m:
+                rows[m[1]] = {"running": True, "cpu_pct": float(m[2]), "mem_mb": round(float(m[3]) * unit[m[4]], 1)}
+        return rows
+
     def _docker_stats(self):
-        unit = {"B": 1 / 1048576, "KiB": 1 / 1024, "MiB": 1, "GiB": 1024}
         while not self.stop.wait(1):
             r = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{.ID}} {{.CPUPerc}} {{.MemUsage}}"], capture_output=True, text=True)
-            rows = {}
-            for line in r.stdout.splitlines():
-                m = re.match(r"(\w{12})\w* ([\d.]+)% ([\d.]+)(B|KiB|MiB|GiB)", line)
-                if m:
-                    rows[m[1]] = {"running": True, "cpu_pct": float(m[2]), "mem_mb": round(float(m[3]) * unit[m[4]], 1)}
-            self.dstats = rows
+            self.dstats = self.parse_docker_stats(r.stdout)
 
     def _loop(self):
         psutil.cpu_percent(percpu=True)

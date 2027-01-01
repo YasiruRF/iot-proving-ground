@@ -15,8 +15,11 @@ _set = Properties.__setattr__
 
 
 def _lenient(self, name, value):
-    """paho refuses a server's Maximum Packet Size above 268435455 and dies; MQTT 5 allows it."""
-    _set(self, name, min(value, 268435455) if name.replace(" ", "") == "MaximumPacketSize" else value)
+    """paho refuses a server's Maximum Packet Size above 268435455 and dies; MQTT 5 allows at most 268435455."""
+    if name.replace(" ", "") == "MaximumPacketSize" and value > 268435455:
+        object.__setattr__(self, "_bad_max_packet_size", value)
+        value = 268435455
+    _set(self, name, value)
 
 
 Properties.__setattr__ = _lenient
@@ -30,7 +33,7 @@ class Client:
             port = ctx.target.port5  # some brokers serve MQTT 5 on a port of its own
         self.host, self.port, self.keepalive = "127.0.0.1", port, keepalive
         self.cv = threading.Condition()
-        self.msgs, self.connects, self.disconnects = [], [], []
+        self.msgs, self.connects, self.disconnects, self.spec_violations = [], [], [], []
         self.subacks, self.pubacks, self.topics = {}, {}, {}
         self.on_msg = None
         kw = {} if v5 else {"clean_session": clean}
@@ -68,6 +71,9 @@ class Client:
         self.ctx.rec.log(f"{self.cid} CONNACK: {rc}", source="client",
                          level="warn" if rc.is_failure else "info")
         if not rc.is_failure:
+            bad_mps = getattr(p, "_bad_max_packet_size", None)
+            if bad_mps is not None:
+                self.spec_violations.append(f"MaximumPacketSize={bad_mps} exceeds MQTT 5 max 268435455")
             limit = getattr(p, "ReceiveMaximum", None)  # MQTT 5: the broker may cap unconfirmed messages
             if limit:
                 c._max_inflight_messages = min(20, limit)  # paho does not apply this by itself

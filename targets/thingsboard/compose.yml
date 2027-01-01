@@ -14,8 +14,6 @@ services:
       SPRING_DATASOURCE_PASSWORD: postgres
       TB_QUEUE_TYPE: in-memory
       JAVA_OPTS: -Xms1g -Xmx2g
-      DEFAULT_INACTIVITY_TIMEOUT: "8"
-      DEFAULT_STATE_CHECK_INTERVAL: "1"
       MQTT_SSL_ENABLED: "true"
       MQTT_SSL_CREDENTIALS_TYPE: PEM
       MQTT_SSL_PEM_CERT: /certs/server.crt

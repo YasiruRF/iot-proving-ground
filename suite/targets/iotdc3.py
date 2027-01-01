@@ -16,7 +16,7 @@ class Target(Tool):
     tier = "B (platform)"
     tool = "the-tool"
     extra_services = ("gateway", "single", "driver", "postgres", "rabbitmq")
-    covers = ("D1", "T1a", "T1b", "H1", "H2", "M1", "V3", "VAL1", "B2", "C1", "R1", "R2a", "R2b", "R3", "H2-R", "X1", "A2")
+    covers = ("D1", "T1a", "T1b", "H1", "H2", "M1", "V3", "VAL1", "B2", "B3", "C1", "R1", "R2a", "R2b", "R3", "H2-R", "X1", "A2")
     private = ("/api/v3/auth/tenant/list", "/api/v3/data/point_value/list", "/api/v3/manager/device/list")
     tuned = "single-centre installation; its MQTT driver reads from the Mosquitto broker beside it"
     start_timeout = 300
@@ -137,6 +137,7 @@ class Target(Tool):
         ctx.note("DC3 holds the device's description only; the login belongs to the broker in front of it")
 
     def t_T1b(self, ctx):
+        ctx.note("Tenant B (bob) was assigned to tenantb directly in PostgreSQL because IoT DC3's API cannot add users to another tenant")
         name = self.dev(ctx)
         i, obs = self.devs[name]["id"], self.observer(ctx, None)
         self.send(obs, name, reading(1))
@@ -191,6 +192,9 @@ class Target(Tool):
         self.stored(ctx, name, self.seqs(name), 500)
         ctx.metric("stored", len(set(self.seqs(name))))
         ctx.check("all 500 stored", len(set(self.seqs(name))) == 500, 500, len(set(self.seqs(name))))
+
+    def t_B3(self, ctx):
+        raise Missing("IoT DC3 ignores device timestamps and stamps readings on arrival; see B2")
 
     def t_VAL1(self, ctx):
         name = self.dev(ctx)
