@@ -18,6 +18,7 @@ FRICTION = {
                     "A rule's 'targets' are not the devices that trigger it; those belong in the condition group's 'trigger_scope'. Without it the rule fires for every device; put at the top of the rule it is accepted but the rule never fires",
                     "It confirms messages marked 'retained' but throws them away without a word",
                     "Two readings that arrive in the same instant overwrite each other, also after both were confirmed",
+                    "Once in 12 connections of the real board it kept showing the board as offline although it was connected",
                     "Error messages come in Chinese"],
     "openremote": ["Changing a device account drops that user's connections a few seconds later",
                    "Readings sent without a time replace each other when they arrive in the same millisecond"],
