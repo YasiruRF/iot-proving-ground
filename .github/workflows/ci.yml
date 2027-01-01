@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover tests
+      - name: Mosquitto without a device
+        run: |
+          ./run.sh --no-board --quick --no-open --exit --targets mosquitto --only D1,A1,T1a,H1,M1,M2,C1
+          python - <<'EOF'
+          import json, pathlib, sys
+          rows = [json.loads(p.read_text()) for p in pathlib.Path("runs").glob("*/results/*/*.json")]
+          for r in rows: print(r["id"], r["status"], r["reason"] or "")
+          sys.exit(len(rows) != 7 or any(r["status"] in ("FAIL", "ERROR") for r in rows))
+          EOF
+  firmware:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        chip: [ESP32, ESP32-S2, ESP32-S3, ESP32-C3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt platformio
+      - run: python -m suite.board ${{ matrix.chip }}

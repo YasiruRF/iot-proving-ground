@@ -9,7 +9,15 @@
       },
       "flash": {
         "size": "4MB"
-      }
+      },
+      "native_usb": false,
+      "led_pin": 2
+    },
+    {
+      "type": "external",
+      "name": "My own device",
+      "port": "/dev/ttyACM0",
+      "baud": 115200
     }
   ]
 }

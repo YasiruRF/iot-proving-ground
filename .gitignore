@@ -1,6 +1,7 @@
 # private or machine-specific
 secrets.env
 boards.json
+config.local.json
 # results and generated files
 runs/
 .venv/

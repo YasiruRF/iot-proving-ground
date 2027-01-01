@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>E2E suite</title>
+<title>IoT Proving Ground</title>
 <link rel="icon" href="data:,">
 <style>
 :root{color-scheme:light dark;--bg:#f5f5f5;--card:#fff;--ink:#191919;--ink2:#666;--line:#e2e2e2;--accent:#257de0;--track:#d9e7f8;
@@ -27,7 +27,7 @@ button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .sub{color:var(--ink2)}.grow{flex:1}
 /* instrument dials: the same dark face in both themes, like a car's */
-.dial{display:flex;flex-direction:column;align-items:center}.dial h2{align-self:flex-start;white-space:nowrap}
+.dial[hidden]{display:none!important}.dial{display:flex;flex-direction:column;align-items:center}.dial h2{align-self:flex-start;white-space:nowrap}
 .dial .face{display:block;height:clamp(130px,21vh,250px);aspect-ratio:1}
 @media(max-height:840px) and (min-width:1100px){.dial .face{height:16vh}.tall .lcd{margin-top:3px;padding:3px 8px}.tall .lcd svg{height:20px}}
 #vit{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 14px;padding:7px 12px}
@@ -70,7 +70,7 @@ dialog::backdrop{background:rgb(0 0 0/.6)}dialog h2{font-size:28px;line-height:1
 #left{font:650 44px/1 var(--mono);font-variant-numeric:tabular-nums}#alert .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}#alert .row button{padding:8px 16px}
 </style>
 <header>
-  <h1>E2E suite</h1><span id="run" class="sub"></span><span id="boards" class="sub"></span><span id="conn" role="status"></span><span class="grow"></span>
+  <h1>IoT Proving Ground</h1><span id="run" class="sub"></span><span id="boards" class="sub"></span><span id="conn" role="status"></span><span class="grow"></span>
   <span id="elapsed" class="sub"></span><button id="try">Test the alert</button><button id="stop">Stop after this test</button>
 </header>
 <div id="strip" hidden><span id="stripT"></span><span class="grow"></span><button id="reopen">Show steps</button></div>
@@ -140,19 +140,21 @@ function tele(t){
   gauge('tc',{name:'Platform CPU',v:n?c:null,max:fit(pk('t',c)),parts:4,unit:'cores',text:two(c),tu:'cores',sub:n?`Peak ${two(peak.t)}`:'Not running'});
   gauge('tm',{name:'Platform RAM',v:n?m:null,max:fit(pk('m',m)),parts:4,unit:'GB',text:two(m),tu:'GB',sub:n?`Peak ${two(peak.m)} GB`:'Not running'});
   board(S.board)}
-function board(b){S.board=b;const on=b&&!S.run.finished,why=S.no_board||'Not connected';
-  [0,1].forEach(i=>{const v=on?b['cpu'+i]:null,k='e'+i;if(on)peak[k]=Math.max(peak[k]??0,v);
-    gauge(k,{...PCT,name:`ESP32 core ${i}`,v,text:on&&String(Math.round(v)),sub:on?`Peak ${Math.round(peak[k])}%`:why})});
-  gauge('heap',{name:'ESP32 free RAM',v:on?b.heap/1024:null,max:240,parts:4,unit:'KB',tu:'KB',red:[0,20],text:on&&(b.heap/1024).toFixed(0),sub:on?`Largest block ${(b.largest/1024).toFixed(0)} KB`:why});
-  const h=S.run.host?.board,w=on&&b.rssi;
-  $('boards').textContent=h?`${h.chip} on ${h.port.split('/').pop()}`+(w?`, Wi-Fi ${w} dBm (${w>-60?'strong':w>-72?'fair':'weak'})`:''):'No ESP32 found'}
+function board(b){S.board=b;const h=S.run.host?.board,on=b&&!S.run.finished,why=S.no_board||'Not connected',who=h?.external?'Device':'ESP32',one=on&&b.cpu1==null;
+  $('g-e1').hidden=!!one;
+  [0,1].forEach(i=>{const v=on?b['cpu'+i]??null:null,k='e'+i;if(v!=null)peak[k]=Math.max(peak[k]??0,v);
+    gauge(k,{...PCT,name:one?who+' CPU':`${who} core ${i}`,v,text:v!=null&&String(Math.round(v)),sub:v!=null?`Peak ${Math.round(peak[k])}%`:on?'Not reported':why})});
+  const m=on&&b.heap!=null?b.heap/1024:null,max=[240,400,800,4000,16000].find(x=>x>=Math.max(m||0,peak.heap||0))||64000;if(m)peak.heap=Math.max(peak.heap||0,m);
+  gauge('heap',{name:who+' free RAM',v:m,max,parts:4,unit:'KB',tu:'KB',red:[0,20],text:m!=null&&m.toFixed(0),sub:m!=null?(b.largest?`Largest block ${(b.largest/1024).toFixed(0)} KB`:''):on?'Not reported':why});
+  const w=on&&b.rssi;
+  $('boards').textContent=h?`${h.chip} on ${h.port.split('/').pop()}`+(w?`, Wi-Fi ${w} dBm (${w>-60?'strong':w>-72?'fair':'weak'})`:''):'No board found'}
 function ui(u){S.ui=u;const e=$('ui');e.replaceChildren();if(!u)return e.append(el('span',{class:'sub'},S.run.finished?'The run has ended.':'Starting, the link appears here.'));
   const data=()=>el('a',{href:'/data',target:'_blank'},'Live data');
   if(!u.url)return e.append(data(),el('div',{class:'sub'},`${u.name} has no web page of its own, so this shows its messages.`));
   e.append(el('a',{href:u.url,target:'_blank',rel:'noopener'},`Open ${u.name}`),data(),el('span',{class:'sub'},[u.login&&`Login: ${u.login}`,u.where].filter(Boolean).join('. ')))}
 
 // "please do something" alert: pop-up, sound, desktop notification and a flashing tab title
-const STEPS=['Unplug the ESP32 from USB','Wait while the server notices','Plug the ESP32 back in'];
+const STEPS=['Unplug the board from USB','Wait while the server notices','Plug the board back in'];
 let audio,loud=false,title=document.title;
 function beep(){if(audio?.state!='running')return;[880,1175].forEach((f,i)=>{const o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime+i*.22;
   o.frequency.value=f;v.gain.setValueAtTime(.25,t);v.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(v).connect(audio.destination);o.start(t);o.stop(t+.2)})}

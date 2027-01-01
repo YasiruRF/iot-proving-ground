@@ -1,6 +1,6 @@
 {
   "dashboard_port": 8800,
-  "boards_file": "../../esp32_devices.json",
+  "boards_file": "boards.json",
   "targets": [
     "thingsboard",
     "thingspanel",
@@ -55,5 +55,5 @@
     "msg_per_s": 1000,
     "seconds": 30
   },
-  "accept_vernemq_eula": true
+  "accept_vernemq_eula": false
 }

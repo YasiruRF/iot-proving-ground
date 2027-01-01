@@ -24,19 +24,32 @@ from .core import (BLOCKED, ERROR, FAIL, MISSING, PASS, REVIEW, SIM_PASS, STATUS
                    Recorder, Review, now, write_json)
 from .dashboard import serve
 from .board import Board
+from .external import ExternalDevice
 from .telemetry import Telemetry
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
+
+def load_cfg():
+    """config.json, with your own changes from config.local.json on top."""
+    if f := os.environ.get("E2E_CONFIG"):
+        return json.loads(Path(f).read_text())
+    cfg, mine = json.loads((ROOT / "config.json").read_text()), ROOT / "config.local.json"
+    for k, v in (json.loads(mine.read_text()) if mine.exists() else {}).items():
+        cfg[k] = {**cfg[k], **v} if isinstance(v, dict) and isinstance(cfg.get(k), dict) else v
+    return cfg
+
+
 def parse():
-    p = argparse.ArgumentParser(prog="./run.sh", description="ESP32 / IoT platform end-to-end suite")
+    p = argparse.ArgumentParser(prog="./run.sh", description="IoT Proving Ground: end-to-end tests for IoT platforms and MQTT brokers")
+    p.add_argument("--setup", action="store_true", help="find your device, store the Wi-Fi login, install what is missing")
     p.add_argument("--targets", help="comma list (default: all in config.json)")
     p.add_argument("--only", help="comma list of test IDs, e.g. M1,M4,L1")
     p.add_argument("--resume", metavar="RUN", help="continue a run folder name, or 'latest'")
     p.add_argument("--view", metavar="RUN", help="open the dashboard on a finished run, or 'latest'")
     p.add_argument("--no-open", action="store_true", help="do not open a browser")
-    p.add_argument("--no-board", action="store_true", help="leave the ESP32 alone; simulate it where possible")
+    p.add_argument("--no-board", action="store_true", help="use no real device; simulate it where possible")
     p.add_argument("--quick", action="store_true", help="short smoke run: 5 s stages, no power-cut wait")
     p.add_argument("--exit", action="store_true", help="quit when done instead of keeping the dashboard up")
     return p.parse_args()
@@ -61,7 +74,7 @@ def preflight(rec, cfg):
     if docker.returncode:
         sys.exit(f"Docker is not reachable: {docker.stderr.strip()}")
     info = {"os": platform.platform(), "python": platform.python_version(), "docker": docker.stdout.strip(),
-            "disk_free_gb": round(shutil.disk_usage("/var/lib").free / 1e9, 1), "boards": []}
+            "disk_free_gb": round(shutil.disk_usage("/var/lib" if Path("/var/lib").exists() else ROOT).free / 1e9, 1), "boards": []}
     path = (ROOT / cfg["boards_file"]).resolve()
     if (ROOT / "boards.json").exists():  # your own list, kept out of git
         path = ROOT / "boards.json"
@@ -71,19 +84,19 @@ def preflight(rec, cfg):
         rec.log(f"boards file not usable: {path}: {e!r}", level="warn")
         boards = []
     for b in boards:
-        row = {"port": b["port"], "by_id": b["by_id"], "chip": b["chip"]["type"], "mac": b["chip"]["mac"],
-               "flash": b["flash"]["size"], "connected": Path(b["by_id"]).exists()}
+        port, chip = b.get("by_id") or b["port"], b.get("chip", {})
+        row = {"port": b.get("port", port), "by_id": port, "chip": chip.get("type") or b.get("name", "device"), "mac": chip.get("mac", ""),
+               "flash": b.get("flash", {}).get("size"), "external": b.get("type") == "external", "connected": Path(port).exists(),
+               **{k: b[k] for k in ("native_usb", "led_pin", "baud") if k in b}}
         if row["connected"]:
-            row["port"] = str(Path(b["by_id"]).resolve())  # ttyUSB numbers can change
+            row["port"] = str(Path(port).resolve())  # ttyUSB numbers can change
         info["boards"].append(row)
     # One board is used: the first listed one that is plugged in.
     info["board"] = board = next((r for r in info["boards"] if r["connected"]), None)
     if not board:
-        rec.log("no listed board is connected", level="warn")
+        rec.log("no listed board is connected (./run.sh --setup adds one)", level="warn")
     else:
         rec.log(f"using board {board['chip']} {board['mac']} on {board['port']}")
-        if "C3" not in board["chip"]:
-            rec.log(f"the plan names ESP32-C3, but this board is {board['chip']}", level="warn")
     return info
 
 
@@ -194,7 +207,10 @@ def keep_up(rec, cfg, no_open):
 
 def main():
     a = parse()
-    cfg = json.loads(Path(os.environ.get("E2E_CONFIG", ROOT / "config.json")).read_text())
+    cfg = load_cfg()
+    if a.setup:
+        from .setup import main as setup
+        return setup()
     if a.quick:
         cfg.update(quick=True, b1_stage_s=5, power_cut_wait_s=1, l1={**cfg["l1"], "seconds": 10})
     if a.view:
@@ -256,7 +272,7 @@ def main():
         elif info["board"]:
             b = None
             try:
-                b = Board(rec, cfg, info["board"])
+                b = (ExternalDevice if info["board"]["external"] else Board)(rec, cfg, info["board"])
                 set_run(rec, board=b.prepare())
                 board = b
                 rec.log("board is ready", source="board")

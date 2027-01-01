@@ -11,7 +11,7 @@ class Target(Broker):
     def up(self):
         if self.cfg.get("accept_vernemq_eula") is not True:
             raise Blocked("VerneMQ's image needs you to accept https://vernemq.com/end-user-license-agreement. "
-                          "Read it, then set accept_vernemq_eula to true in config.json")
+                          "Read it, then set accept_vernemq_eula to true in config.local.json")
         return super().up()
 
     def hashed(self, accounts):

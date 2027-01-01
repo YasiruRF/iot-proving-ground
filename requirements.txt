@@ -2,3 +2,4 @@ paho-mqtt==2.1.0
 psutil>=5.9,<8
 pyserial==3.5
 websocket-client==1.8.0
+esptool>=4.8,<5

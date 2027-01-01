@@ -39,7 +39,7 @@ class BoardTests:
 
     def join(self, ctx, wait=True, login=None, **kw):
         """Create a device, give its login to the board. Returns (name, observer, event mark)."""
-        ctx.actor = "ESP32 board"
+        ctx.actor = self.board.label
         name, pw = login or self.device(ctx, "esp32")
         obs = self.observer(ctx)
         kw = {"port": self.port, "cid": name, "user": name, "mqtt_password": pw, "keepalive": 10, "health_s": 30,
@@ -98,7 +98,8 @@ class BoardTests:
     def b_H3(self, ctx):
         name, obs, _ = self.join(ctx, keepalive=6)
         obs.wait(lambda: self._status(obs, name) == "online", 5)
-        ctx.log("holding the ESP32 in reset over USB")
+        self.board.need("halt")
+        ctx.log("holding the board in reset over USB")
         mark, t0 = self.board.mark(), time.time()
         self.board.halt()
         ok = obs.wait(lambda: self._status(obs, name) == "offline", 60)
@@ -374,6 +375,7 @@ class BoardTests:
 
     # ---------- stress ----------
     def _b1(self, ctx, **kw):
+        self.board.need("load")
         secs = self.cfg["b1_stage_s"]
         name, obs, mark = self.join(ctx, **kw)
         self.board.send(cmd="info")
@@ -399,7 +401,7 @@ class BoardTests:
                 row.update({k: v for k, v in end.items() if k not in ("ev", "t", "n")})
                 row["readings_per_s"] = round(end["made"] / (end["ms"] / 1000), 1)
                 row.update(self.delivered(ctx, obs, name, end, tag))
-                cpu = min(end["cpu0"], end["cpu1"])
+                cpu = min(end[k] for k in ("cpu0", "cpu1") if k in end)
                 if p.get("cpu") and cpu < (97 if p["cpu"] == 1 else 80):
                     unapplied.append(f"{tag}: CPU only {cpu}%")
                 if p.get("heap") and end["heap_min"] > p["heap"] + 2048:

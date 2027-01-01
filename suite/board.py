@@ -1,11 +1,13 @@
-"""The physical ESP32: build, flash, drive over USB serial, and serve OTA images."""
-import termios
+"""A real ESP32 (classic, S2, S3 or C3): build, flash, drive over USB serial, and serve OTA images."""
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
+import sys
+import termios
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +20,41 @@ from .core import Blocked
 ROOT = Path(__file__).resolve().parent.parent
 FW = ROOT / "firmware"
 VERSIONS = {"base": "1.0.0", "good": "1.1.0", "crash": "1.2.0-crash", "hang": "1.3.0-hang", "badcred": "1.4.0-badcred"}
+
+# chip family -> PlatformIO board, default LED pin, flags for a board whose USB socket goes straight to the chip
+CHIPS = {"ESP32": ("esp32dev", 2, None),
+         "ESP32-S2": ("esp32-s2-saola-1", 2, None),
+         "ESP32-S3": ("esp32-s3-devkitc-1", 2, "-DARDUINO_USB_CDC_ON_BOOT=1"),
+         "ESP32-C3": ("esp32-c3-devkitm-1", 3, "-DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1")}
+
+
+def family(chip):
+    """'ESP32-D0WD-V3' -> 'ESP32', 'ESP32-S3 (QFN56)' -> 'ESP32-S3'."""
+    m = re.match(r"ESP32-?([SCHP]\d+)", chip.upper())
+    return f"ESP32-{m[1]}" if m else "ESP32"
+
+
+def find_pio():
+    here = Path(sys.executable).parent / "pio"
+    return shutil.which("pio") or next((str(p) for p in (here, Path.home() / ".local/bin/pio") if p.exists()), None)
+
+
+def toolchain(chip, native_usb=False, led_pin=None):
+    """Returns (build id, output folder, environment for PlatformIO)."""
+    fam = family(chip)
+    if fam not in CHIPS:
+        raise Blocked(f"no test firmware for {fam}; supported: {', '.join(CHIPS)}. "
+                      "Any other device can join with its own firmware, see docs/device-protocol.md")
+    board, led, native = CHIPS[fam]
+    if native_usb and not native:
+        raise Blocked(f"{fam} is only supported through a USB-to-serial chip")
+    flags = f"-DLED_PIN={led if led_pin is None else int(led_pin)}" + (f" {native}" if native_usb else "")
+    src = b"".join((FW / f).read_bytes() for f in ("platformio.ini", "src/main.cpp")) + f"{board} {flags}".encode()
+    build = hashlib.sha256(src).hexdigest()[:10]
+    # outside the project: PlatformIO is slow on NTFS
+    out = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "iot-proving-ground" / fam.lower()
+    out.mkdir(parents=True, exist_ok=True)
+    return build, out, {**os.environ, "E2E_BUILD_DIR": str(out), "E2E_BUILD": build, "E2E_PIO_BOARD": board, "E2E_FLAGS": flags}
 
 
 def read_secrets():
@@ -40,8 +77,12 @@ def lan_ip(cfg):
 
 
 class Board:
+    label = "ESP32 board"
+    caps = {"stage", "load", "heat", "raw", "info", "halt", "ota"}  # what the device can do beyond the basics
+
     def __init__(self, rec, cfg, info):
         self.rec, self.cfg, self.info, self.port = rec, cfg, info, info["by_id"]
+        self.baud = info.get("baud") or 115200
         self.clock_ok = True  # until a greeting says it restarted
         self.ip = lan_ip(cfg["lan_ip"])
         sec = read_secrets()
@@ -60,13 +101,10 @@ class Board:
 
     # ---------- build & flash ----------
     def prepare(self):
-        pio = shutil.which("pio") or str(Path.home() / ".local/bin/pio")
-        src = b"".join((FW / f).read_bytes() for f in ("platformio.ini", "src/main.cpp"))
-        build = hashlib.sha256(src).hexdigest()[:10]
-        # outside the project: PlatformIO is slow on NTFS
-        out = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "e2e-suite"
-        out.mkdir(parents=True, exist_ok=True)
-        env = {**os.environ, "E2E_BUILD_DIR": str(out), "E2E_BUILD": build}
+        pio = find_pio()
+        if not pio:
+            raise Blocked("PlatformIO is missing: run ./run.sh --setup")
+        build, out, env = toolchain(self.info["chip"], self.info.get("native_usb"), self.info.get("led_pin"))
         stamp = out / "built"
 
         def run(*args):
@@ -141,7 +179,7 @@ class Board:
     # ---------- serial ----------
     def _open(self):
         s = serial.Serial()
-        s.port, s.baudrate, s.timeout, s.write_timeout, s.exclusive = self.port, 115200, 0.2, 5, True
+        s.port, s.baudrate, s.timeout, s.write_timeout, s.exclusive = self.port, self.baud, 0.2, 5, True
         s.dtr, s.rts = False, self.halted
         s.open()
         time.sleep(0.3)  # the CP2102 can repeat junk right after opening
@@ -206,7 +244,7 @@ class Board:
                 time.sleep(1)
                 self._open()
                 self.s.baudrate = 9600  # changing the speed makes the driver really set it
-                self.s.baudrate = 115200
+                self.s.baudrate = self.baud
                 end = time.time() + 6  # the board reports once a second
                 while not self.halted and not (b'{"ev"' in got and got.endswith(b"\n")):
                     if self.closed or time.time() > end:
@@ -261,12 +299,13 @@ class Board:
 
     def _ping(self, ip):
         """Ping the board all the time, so a Wi-Fi hiccup is not blamed on a platform."""
-        self.ping_proc = subprocess.Popen(["ping", "-n", "-D", "-O", "-i", "0.5", ip], stdout=subprocess.PIPE,
+        flags = ["-D", "-O"] if sys.platform == "linux" else []
+        self.ping_proc = subprocess.Popen(["ping", "-n", *flags, "-i", "0.5", ip], stdout=subprocess.PIPE,
                                           stderr=subprocess.DEVNULL, text=True)
         for line in self.ping_proc.stdout:
             if "time=" in line:
                 ms = float(line.split("time=")[1].split()[0])
-            elif "no answer" in line or "Unreachable" in line:
+            elif "no answer" in line or "nreachable" in line or "timeout" in line:
                 ms = None
             else:
                 continue
@@ -287,7 +326,14 @@ class Board:
     def send(self, **cmd):
         self.rec.serial("SEND", cmd)
         with self.lock:
-            self.s.write(("\n" + json.dumps(cmd) + "\n").encode())  # first end any junk left on the line
+            try:
+                self.s.write(("\n" + json.dumps(cmd) + "\n").encode())  # first end any junk left on the line
+            except serial.PortNotOpenError:
+                raise Blocked("the device is not connected over USB") from None
+
+    def need(self, cap):
+        if cap not in self.caps:
+            raise Blocked(f"this device does not offer '{cap}' (see docs/device-protocol.md)")
 
     def mark(self):
         with self.cv:
@@ -383,3 +429,8 @@ class Board:
             self.server.shutdown()
         if self.s:
             self.s.close()
+
+
+if __name__ == "__main__":  # build the firmware without a board: python -m suite.board ESP32-C3 [native]
+    _, _, _env = toolchain(sys.argv[1], "native" in sys.argv[2:])
+    sys.exit(subprocess.run([find_pio() or "pio", "run", "-d", str(FW)], env=_env).returncode)

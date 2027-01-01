@@ -1,4 +1,4 @@
-// Test firmware for the classic ESP32. The host drives it with JSON lines over USB serial;
+// Test firmware for the ESP32 family (ESP32, S2, S3, C3). The host drives it with JSON lines over USB serial;
 // it reports events the same way and sends its readings over Wi-Fi + MQTT.
 // No credentials are compiled in: they arrive over serial, live in NVS, and "forget" wipes them.
 #include <Arduino.h>
@@ -14,7 +14,10 @@
 #include <sys/time.h>
 
 enum { V_BASE, V_GOOD, V_CRASH, V_HANG, V_BADCRED };
-static const int LED_PIN = 2, RING = 256, WINDOW = 32;
+#ifndef LED_PIN
+#define LED_PIN 2
+#endif
+static const int CORES = portNUM_PROCESSORS, RING = 256, WINDOW = 32;
 
 // Keep a new OTA image unconfirmed until it has proven itself (see health check in loop()).
 extern "C" bool verifyRollbackLater() { return true; }
@@ -134,9 +137,18 @@ static void IRAM_ATTR tickHook0() {
   ticks[0]++;
   if (xTaskGetCurrentTaskHandleForCPU(0) != idleTask[0]) busy[0]++;
 }
+#if portNUM_PROCESSORS > 1
 static void IRAM_ATTR tickHook1() {
   ticks[1]++;
   if (xTaskGetCurrentTaskHandleForCPU(1) != idleTask[1]) busy[1]++;
+}
+#endif
+// ",\"cpu0\":5,\"cpu1\":3", or only cpu0 on a chip with one core
+static const char *cpuJson(const int *v) {
+  static char b[40];
+  int n = snprintf(b, sizeof b, "\"cpu0\":%d", v[0]);
+  if (CORES > 1) snprintf(b + n, sizeof b - n, ",\"cpu1\":%d", v[1]);
+  return b;
 }
 static volatile int burnMode;  // 0 off, 1 = 100% below networking, 2 = ~90% above networking
 static TaskHandle_t burner[2];
@@ -158,9 +170,9 @@ static void burn(void *) {
 static void setBurn(int m) {
   if (m == burnMode) return;
   if (m) disableCore0WDT();  // the idle task is starved on purpose
-  for (int c = 0; c < 2; c++) vTaskPrioritySet(burner[c], m == 2 ? 20 : 1);  // lwIP is 18, MQTT 5
+  for (int c = 0; c < CORES; c++) vTaskPrioritySet(burner[c], m == 2 ? 20 : 1);  // lwIP is 18, MQTT 5
   burnMode = m;
-  for (int c = 0; c < 2; c++) xTaskNotifyGive(burner[c]);
+  for (int c = 0; c < CORES; c++) xTaskNotifyGive(burner[c]);
   if (!m) enableCore0WDT();
 }
 
@@ -517,7 +529,7 @@ static void startStage(cJSON *j) {
   st.acked0 = acked; st.fail0 = enqFail; st.resent0 = resent; st.dropped0 = dropped; st.downs0 = downs;
   st.heapMin = st.bigMin = SIZE_MAX;
   setBurn(st.cpu);
-  for (int c = 0; c < 2; c++) { st.ticks0[c] = ticks[c]; st.busy0[c] = busy[c]; }
+  for (int c = 0; c < CORES; c++) { st.ticks0[c] = ticks[c]; st.busy0[c] = busy[c]; }
   st.start = millis();
   allocFails = 0;
   st.sampling = true;
@@ -552,7 +564,7 @@ static void runStage() {
     bool dropping = st.drop && st.dropState < 2;  // never end a stage with the Wi-Fi still held down
     if ((el >= st.ms && !dropping) || (st.count && !st.sampling)) {
       st.sampling = false;
-      for (int c = 0; c < 2; c++) cpuEnd[c] = cpuPct(c);
+      for (int c = 0; c < CORES; c++) cpuEnd[c] = cpuPct(c);
       setBurn(0);
       dropBallast();
       st.drainFrom = millis() | 1;
@@ -563,11 +575,11 @@ static void runStage() {
   if (head != tail && millis() - st.drainFrom < 30000) return;  // wait for the last confirmations
   emit("{\"ev\":\"stage_end\",\"n\":%d,\"ms\":%u,\"first_seq\":%u,\"last_seq\":%u,\"made\":%u,\"acked\":%u,"
        "\"unacked\":%u,\"resent\":%u,\"enqueue_fails\":%u,\"dropped_on_board\":%u,\"disconnects\":%u,"
-       "\"heap_min\":%u,\"largest_block_min\":%u,\"alloc_fails\":%u,\"cpu0\":%d,\"cpu1\":%d,\"heap_after\":%u,"
+       "\"heap_min\":%u,\"largest_block_min\":%u,\"alloc_fails\":%u,%s,\"heap_after\":%u,"
        "\"drain_ms\":%lu}",
        st.n, st.ms, st.first, st.last, st.first ? st.last - st.first + 1 : 0, acked - st.acked0, head - tail,
        resent - st.resent0, enqFail - st.fail0, dropped - st.dropped0, downs - st.downs0, st.heapMin, st.bigMin,
-       allocFails, cpuEnd[0], cpuEnd[1], freeHeap(), millis() - st.drainFrom);
+       allocFails, cpuJson(cpuEnd), freeHeap(), millis() - st.drainFrom);
   st.n = 0;
 }
 
@@ -643,13 +655,15 @@ void setup() {
        intervalMs, run->label, pendingVerify ? "true" : "false", freeHeap());
   if (VARIANT == V_CRASH) { Serial.flush(); abort(); }
 
-  for (int c = 0; c < 2; c++) {
+  for (int c = 0; c < CORES; c++) {
     idleTask[c] = xTaskGetIdleTaskHandleForCPU(c);
     xTaskCreatePinnedToCore(burn, "burn", 2048, nullptr, 1, &burner[c], c);
   }
   esp_register_freertos_tick_hook_for_cpu(tickHook0, 0);
+#if portNUM_PROCESSORS > 1
   esp_register_freertos_tick_hook_for_cpu(tickHook1, 1);
-  xTaskCreatePinnedToCore(netTask, "net", 6144, nullptr, 6, &netHandle, 1);
+#endif
+  xTaskCreatePinnedToCore(netTask, "net", 6144, nullptr, 6, &netHandle, CORES - 1);
   WiFi.persistent(false);
   WiFi.onEvent(onWifi);
   if (haveCfg) {
@@ -691,15 +705,15 @@ void loop() {
   if (millis() - lastStats >= 1000) {
     lastStats = millis();
     int cpu[2];
-    for (int c = 0; c < 2; c++) {
+    for (int c = 0; c < CORES; c++) {
       uint32_t t = ticks[c] - t0[c];
       cpu[c] = t ? 100 * (busy[c] - b0[c]) / t : 0;
       t0[c] += t;
       b0[c] = busy[c];
     }
-    emit("{\"ev\":\"stats\",\"up_ms\":%lu,\"heap\":%u,\"largest\":%u,\"cpu0\":%d,\"cpu1\":%d,\"rssi\":%d,"
+    emit("{\"ev\":\"stats\",\"up_ms\":%lu,\"heap\":%u,\"largest\":%u,%s,\"rssi\":%d,"
          "\"mqtt\":%s,\"stage\":%d,\"seq\":%u,\"acked\":%u,\"waiting\":%u}",
-         millis(), freeHeap(), bigBlock(), cpu[0], cpu[1], wifiUp ? WiFi.RSSI() : 0, up ? "true" : "false", st.n,
+         millis(), freeHeap(), bigBlock(), cpuJson(cpu), wifiUp ? WiFi.RSSI() : 0, up ? "true" : "false", st.n,
          rtcSeq, acked, head - tail);
   }
   delay(st.n ? 50 : 10);
