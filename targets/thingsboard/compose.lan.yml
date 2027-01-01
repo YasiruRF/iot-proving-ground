@@ -1,0 +1,4 @@
+# The board downloads its firmware from ThingsBoard itself.
+services:
+  broker:
+    ports: ["${E2E_LAN}:${E2E_UI}:8080"]

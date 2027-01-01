@@ -1,0 +1,17 @@
+services:
+  broker:
+    image: hivemq/hivemq-ce:latest
+    labels: [e2e-suite=1]
+    ports:
+      - "127.0.0.1:${E2E_MQTT}:1883"
+      - "127.0.0.1:${E2E_MQTTS}:8883"
+      - "127.0.0.1:${E2E_WS}:8000"
+    environment:
+      HIVEMQ_ALLOW_ALL_CLIENTS: "false"
+    volumes:
+      - "${E2E_RUNTIME}/config.xml:/opt/hivemq/conf/config.xml:ro"
+      - "${E2E_RUNTIME}/server.p12:/certs/server.p12:ro"
+      - "${E2E_RUNTIME}/hivemq-file-rbac-extension:/opt/hivemq/extensions/hivemq-file-rbac-extension"
+      - data:/opt/hivemq/data
+volumes:
+  data:

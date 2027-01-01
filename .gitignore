@@ -1,0 +1,9 @@
+# private or machine-specific
+secrets.env
+boards.json
+# results and generated files
+runs/
+.venv/
+.pio/
+__pycache__/
+*.pyc

@@ -1,0 +1,45 @@
+{
+  "dashboard_port": 8800,
+  "boards_file": "../../esp32_devices.json",
+  "targets": [
+    "mosquitto",
+    "emqx",
+    "vernemq",
+    "hivemq",
+    "nanomq",
+    "nanomq_tuned",
+    "fluxmq"
+  ],
+  "test_timeout_s": 180,
+  "slow_test_timeout_s": {
+    "B1": 1500,
+    "B1-TLS": 1500,
+    "NET1": 900,
+    "H3-PWR": 600
+  },
+  "lan_ip": "auto",
+  "b1_stage_s": 20,
+  "net1_loss_pct": 8,
+  "power_cut_wait_s": 120,
+  "ports": {
+    "broker": {
+      "mqtt": 21883,
+      "mqtts": 28883,
+      "ws": 29001,
+      "mqtt5": 21884,
+      "ui": 28083,
+      "api": 28084
+    },
+    "firmware": 28080,
+    "netem": {
+      "mqtt": 21885,
+      "http": 28081
+    }
+  },
+  "l1": {
+    "devices": 200,
+    "msg_per_s": 1000,
+    "seconds": 30
+  },
+  "accept_vernemq_eula": false
+}

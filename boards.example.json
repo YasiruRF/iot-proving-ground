@@ -1,0 +1,15 @@
+{
+  "devices": [
+    {
+      "port": "/dev/ttyUSB0",
+      "by_id": "/dev/serial/by-id/REPLACE-with-the-name-from-ls",
+      "chip": {
+        "type": "ESP32-D0WD-V3",
+        "mac": "00:00:00:00:00:00"
+      },
+      "flash": {
+        "size": "4MB"
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+services:
+  broker:
+    image: vernemq/vernemq:latest
+    labels: [e2e-suite=1]
+    ports:
+      - "127.0.0.1:${E2E_MQTT}:1883"
+      - "127.0.0.1:${E2E_MQTTS}:8883"
+      - "127.0.0.1:${E2E_WS}:8080"
+      - "127.0.0.1:${E2E_UI}:8888"
+    environment:
+      DOCKER_VERNEMQ_ACCEPT_EULA: ${E2E_EULA}
+      DOCKER_VERNEMQ_ALLOW_ANONYMOUS: "off"
+      DOCKER_VERNEMQ_VMQ_PASSWD__PASSWORD_FILE: /cfg/vmq.passwd
+      DOCKER_VERNEMQ_VMQ_PASSWD__PASSWORD_RELOAD_INTERVAL: 1
+      DOCKER_VERNEMQ_VMQ_ACL__ACL_FILE: /cfg/vmq.acl
+      DOCKER_VERNEMQ_LISTENER__TCP__ALLOWED_PROTOCOL_VERSIONS: "3,4,5"
+      DOCKER_VERNEMQ_LISTENER__WS__DEFAULT: 0.0.0.0:8080
+      DOCKER_VERNEMQ_LISTENER__WS__ALLOWED_PROTOCOL_VERSIONS: "3,4,5"
+      DOCKER_VERNEMQ_LISTENER__SSL__DEFAULT: 0.0.0.0:8883
+      DOCKER_VERNEMQ_LISTENER__SSL__ALLOWED_PROTOCOL_VERSIONS: "3,4,5"
+      DOCKER_VERNEMQ_LISTENER__SSL__CAFILE: /cfg/ca.crt
+      DOCKER_VERNEMQ_LISTENER__SSL__CERTFILE: /cfg/server.crt
+      DOCKER_VERNEMQ_LISTENER__SSL__KEYFILE: /cfg/server.key
+    volumes:
+      - "${E2E_RUNTIME}:/cfg:ro"
+      - data:/vernemq/data
+volumes:
+  data:

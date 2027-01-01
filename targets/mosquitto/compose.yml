@@ -1,0 +1,13 @@
+services:
+  broker:
+    image: eclipse-mosquitto:2
+    labels: [e2e-suite=1]
+    ports:
+      - "127.0.0.1:${E2E_MQTT}:1883"
+      - "127.0.0.1:${E2E_MQTTS}:8883"
+      - "127.0.0.1:${E2E_WS}:9001"
+    volumes:
+      - "${E2E_RUNTIME}:/mosquitto/config:ro"
+      - data:/mosquitto/data
+volumes:
+  data:

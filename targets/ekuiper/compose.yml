@@ -1,0 +1,9 @@
+services:
+  ekuiper:
+    image: lfedge/ekuiper:2.4.5-full
+    labels: [e2e-suite=1]
+    environment: {KUIPER__BASIC__RESTIP: 0.0.0.0, KUIPER__BASIC__CONSOLELOG: "true", KUIPER__SOURCE__HTTPSERVERIP: 0.0.0.0}
+    volumes: ["ek:/kuiper/data"]
+    ports: ["127.0.0.1:${E2E_API}:9081", "127.0.0.1:${E2E_UI}:10081"]
+volumes:
+  ek:

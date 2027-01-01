@@ -1,0 +1,12 @@
+services:
+  hawkbit:
+    image: hawkbit/hawkbit-update-server:1.2.2
+    labels: [e2e-suite=1]
+    environment:
+      SPRING_APPLICATION_JSON: '${E2E_HB_JSON}'
+    user: "0:0"  # a fresh volume belongs to root
+    volumes: ["hb:/opt/hawkbit/data", "art:/app/artifactrepo"]
+    ports: ["127.0.0.1:${E2E_API}:8080"]
+volumes:
+  hb:
+  art:

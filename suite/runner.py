@@ -1,0 +1,328 @@
+"""Runs every selected target through the 52-test catalog."""
+import argparse
+import importlib
+import json
+import os
+import signal
+import platform
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import traceback
+import webbrowser
+from collections import Counter
+from datetime import datetime
+from pathlib import Path
+
+from . import catalog
+from .core import (BLOCKED, ERROR, FAIL, MISSING, PASS, REVIEW, SIM_PASS, STATUS_HELP, Blocked, Ctx, Missing,
+                   Recorder, Review, now, write_json)
+from .dashboard import serve
+from .board import Board
+from .telemetry import Telemetry
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def parse():
+    p = argparse.ArgumentParser(prog="./run.sh", description="ESP32 / IoT platform end-to-end suite")
+    p.add_argument("--targets", help="comma list (default: all in config.json)")
+    p.add_argument("--only", help="comma list of test IDs, e.g. M1,M4,L1")
+    p.add_argument("--resume", metavar="RUN", help="continue a run folder name, or 'latest'")
+    p.add_argument("--view", metavar="RUN", help="open the dashboard on a finished run, or 'latest'")
+    p.add_argument("--no-open", action="store_true", help="do not open a browser")
+    p.add_argument("--no-board", action="store_true", help="leave the ESP32 alone; simulate it where possible")
+    p.add_argument("--quick", action="store_true", help="short smoke run: 5 s stages, no power-cut wait")
+    p.add_argument("--exit", action="store_true", help="quit when done instead of keeping the dashboard up")
+    return p.parse_args()
+
+
+def find_run(name):
+    runs = ROOT / "runs"
+    if name == "latest":
+        found = sorted(d for d in runs.glob("*") if (d / "run.json").exists())
+        if not found:
+            sys.exit("No runs yet.")
+        return found[-1]
+    d = runs / name
+    if not (d / "run.json").exists():
+        sys.exit(f"No such run: {name}")
+    return d
+
+
+def preflight(rec, cfg):
+    """Host facts plus the boards file. Board problems are warnings until the firmware step."""
+    docker = subprocess.run(["docker", "version", "--format", "{{.Server.Version}}"], capture_output=True, text=True)
+    if docker.returncode:
+        sys.exit(f"Docker is not reachable: {docker.stderr.strip()}")
+    info = {"os": platform.platform(), "python": platform.python_version(), "docker": docker.stdout.strip(),
+            "disk_free_gb": round(shutil.disk_usage("/var/lib").free / 1e9, 1), "boards": []}
+    path = (ROOT / cfg["boards_file"]).resolve()
+    if (ROOT / "boards.json").exists():  # your own list, kept out of git
+        path = ROOT / "boards.json"
+    try:
+        boards = json.loads(path.read_text())["devices"]
+    except (OSError, ValueError, KeyError) as e:
+        rec.log(f"boards file not usable: {path}: {e!r}", level="warn")
+        boards = []
+    for b in boards:
+        row = {"port": b["port"], "by_id": b["by_id"], "chip": b["chip"]["type"], "mac": b["chip"]["mac"],
+               "flash": b["flash"]["size"], "connected": Path(b["by_id"]).exists()}
+        if row["connected"]:
+            row["port"] = str(Path(b["by_id"]).resolve())  # ttyUSB numbers can change
+        info["boards"].append(row)
+    # One board is used: the first listed one that is plugged in.
+    info["board"] = board = next((r for r in info["boards"] if r["connected"]), None)
+    if not board:
+        rec.log("no listed board is connected", level="warn")
+    else:
+        rec.log(f"using board {board['chip']} {board['mac']} on {board['port']}")
+        if "C3" not in board["chip"]:
+            rec.log(f"the plan names ESP32-C3, but this board is {board['chip']}", level="warn")
+    return info
+
+
+def run_test(rec, tel, target, test, timeout):
+    ctx = Ctx(rec, test, target)
+    rec.scope = {"target": target.name, "test": test["id"]}
+    rec.state["current"] = {"target": target.name, **test, "started": time.time(), "checks": ctx.checks}
+    rec.push("current", rec.state["current"])
+    rec.log(f"START {test['id']} {test['title']}")
+    started, t0 = now(), time.time()
+    out = {}
+
+    def body():
+        try:
+            fid = test["id"].replace("-", "_")
+            on_board = target.board and getattr(target, "b_" + fid, None)
+            (on_board or getattr(target, "t_" + fid))(ctx)
+            if not ctx.checks:
+                out.update(status=ERROR, reason="test made no checks")
+            elif all(c["ok"] for c in ctx.checks):
+                sim = ctx.simulated and catalog.needs_board(test)
+                out.update(status=SIM_PASS if sim else PASS, reason=None)
+            else:
+                out.update(status=FAIL, reason="; ".join(c["name"] for c in ctx.checks if not c["ok"]))
+        except Missing as e:
+            out.update(status=MISSING, reason=str(e))
+        except Blocked as e:
+            out.update(status=BLOCKED, reason=str(e))
+        except Review as e:
+            out.update(status=REVIEW, reason=str(e))
+        except Exception as e:
+            out.update(status=ERROR, reason=f"{type(e).__name__}: {e}", traceback=traceback.format_exc())
+
+    th = threading.Thread(target=body, daemon=True)
+    th.start()
+    th.join(timeout)
+    if th.is_alive():
+        res = {"status": ERROR, "reason": f"timed out after {timeout}s"}
+    else:
+        res = dict(out)
+    t1 = time.time()
+    ctx.close()
+    result = {"target": target.name, **test, **res, "actor": ctx.actor,
+              "started": started, "finished": now(), "duration_s": round(t1 - t0, 3),
+              "checks": list(ctx.checks), "metrics": dict(ctx.metrics), "evidence": list(ctx.evidence),
+              "notes": list(ctx.notes), "usage": tel.window(t0, t1)}
+    if target.board and ctx.actor.endswith("board"):
+        result["wifi_ping"] = target.board.wifi_quality(t0, t1)
+    rec.log(f"{result['status']} {test['id']} in {result['duration_s']}s" +
+            (f": {result['reason']}" if result["reason"] else ""),
+            level="error" if result["status"] in (FAIL, ERROR) else "info", source="result")
+    return result
+
+
+def save_result(rec, result):
+    write_json(rec.dir / "results" / result["target"] / f"{result['id']}.json", result)
+    rec.state["results"].setdefault(result["target"], {})[result["id"]] = result
+    rec.push("result", result)
+
+
+def write_summary(rec):
+    st = rec.state
+    write_json(rec.dir / "summary.json", {
+        "run": st["run"], "status_help": STATUS_HELP,
+        "targets": {t: {"info": st["target_info"].get(t), "counts": Counter(r["status"] for r in rs.values()),
+                        "results": {i: {k: r[k] for k in ("title", "group", "by", "actor", "status", "reason",
+                                                          "duration_s", "metrics")} for i, r in rs.items()}}
+                    for t, rs in st["results"].items()}})
+
+
+def set_run(rec, **kw):
+    rec.state["run"].update(kw)
+    write_json(rec.dir / "run.json", rec.state["run"])
+    rec.push("run", rec.state["run"])
+
+
+def load_results(d):
+    out = {}
+    for f in sorted((d / "results").glob("*/*.json")):
+        r = json.loads(f.read_text())
+        out.setdefault(r["target"], {})[r["id"]] = r
+    return out
+
+
+def view(d, cfg, no_open):
+    rec = Recorder(d)
+    summ = json.loads((d / "summary.json").read_text()) if (d / "summary.json").exists() else {"targets": {}}
+    rec.state = {"run": json.loads((d / "run.json").read_text()), "catalog": catalog.TESTS, "status_help": STATUS_HELP,
+                 "results": load_results(d), "current": None, "viewing": True,
+                 "target_info": {k: v["info"] for k, v in summ["targets"].items()}}
+    if (d / "events.jsonl").exists():
+        for line in (d / "events.jsonl").read_text().splitlines()[-1500:]:
+            rec.recent.append(json.loads(line))
+    keep_up(rec, cfg, no_open)
+
+
+def keep_up(rec, cfg, no_open):
+    url = f"http://localhost:{cfg['dashboard_port']}"
+    serve(rec, cfg["dashboard_port"], lambda: None)
+    print(f"\nDashboard: {url}  (Ctrl+C to quit)")
+    if not no_open:
+        webbrowser.open(url)
+    try:
+        threading.Event().wait()
+    except KeyboardInterrupt:
+        pass
+
+
+def main():
+    a = parse()
+    cfg = json.loads(Path(os.environ.get("E2E_CONFIG", ROOT / "config.json")).read_text())
+    if a.quick:
+        cfg.update(quick=True, b1_stage_s=5, power_cut_wait_s=1, l1={**cfg["l1"], "seconds": 10})
+    if a.view:
+        return view(find_run(a.view), cfg, a.no_open)
+
+    targets = a.targets.split(",") if a.targets else cfg["targets"]
+    ids = [t["id"] for t in catalog.TESTS]
+    only = a.only.split(",") if a.only else ids
+    if bad := [i for i in only if i not in ids]:
+        sys.exit(f"Unknown test IDs: {', '.join(bad)}")
+    for t in targets:
+        if not (ROOT / "suite/targets" / f"{t}.py").exists():
+            sys.exit(f"Unknown target: {t}")
+
+    if a.resume:
+        d = find_run(a.resume)
+        old = json.loads((d / "run.json").read_text())
+        targets, only = old["targets"], old["selected"]
+    else:
+        d = ROOT / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S")
+    rec = Recorder(d)
+    rec.state = {"run": {"id": d.name, "started": now(), "started_t": time.time(), "finished": None,
+                         "status": "running", "targets": targets, "selected": only, "config": cfg},
+                 "catalog": catalog.TESTS, "status_help": STATUS_HELP, "current": None, "target_info": {},
+                 "results": load_results(d) if a.resume else {}, "telemetry": None}
+    stop = threading.Event()
+
+    def ask_stop():
+        rec.log("stop requested: finishing the current test, then tearing down", level="warn")
+        stop.set()
+
+    try:
+        serve(rec, cfg["dashboard_port"], ask_stop)
+    except OSError as e:
+        sys.exit(f"Dashboard port {cfg['dashboard_port']} is not free ({e}). Is another run open?")
+    url = f"http://localhost:{cfg['dashboard_port']}"
+    print(f"Dashboard: {url}\nResults:   {d}\n")
+    if not a.no_open:
+        webbrowser.open(url)
+
+    # closing the terminal or `kill` must still tear down and wipe the Wi-Fi login off the board
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    tel = Telemetry(rec)
+    status, target, board, no_board = "finished", None, None, "no board connected"
+    try:
+        info = preflight(rec, cfg)
+        set_run(rec, host=info)
+        if info["board"] and (a.no_board or not any(catalog.needs_board(t) for t in catalog.TESTS if t["id"] in only)):
+            no_board = "board not used in this run"
+        elif info["board"]:
+            b = None
+            try:
+                b = Board(rec, cfg, info["board"])
+                set_run(rec, board=b.prepare())
+                board = b
+                rec.log("board is ready", source="board")
+            except Exception as e:
+                no_board = str(e)
+                rec.log(f"board not usable: {e}", level="error", source="board", trace=traceback.format_exc())
+                if b:
+                    b.close()
+        rec.state["no_board"] = None if board else no_board
+        for name in targets:
+            tests = [t for t in catalog.TESTS if t["id"] in only]
+            done = rec.state["results"].get(name, {})
+            tests = [t for t in tests if done.get(t["id"], {}).get("status") in (None, ERROR)
+                     or done[t["id"]].get("setup_failed")]
+            if not tests or stop.is_set():
+                continue
+            rec.scope = {"target": name, "test": None}
+            target = importlib.import_module(f"suite.targets.{name}").Target(rec, tel, cfg, d)
+            target.board, target.no_board = board, no_board
+            setup_error = None
+            try:
+                rec.state["target_info"][name] = target.up()
+                rec.state["ui"] = {"name": name, **(target.ui or {})}
+                rec.push("ui", rec.state["ui"])
+                rec.push("target", {"name": name, "info": rec.state["target_info"][name]})
+            except Exception as e:
+                setup_error = f"{type(e).__name__}: {e}"
+                rec.log(f"setup failed: {setup_error}", level="error", trace=traceback.format_exc())
+            for t in tests:
+                if stop.is_set():
+                    status = "stopped"
+                    break
+                if setup_error:
+                    save_result(rec, {"target": name, **t, "status": BLOCKED, "reason": f"target did not start: {setup_error}",
+                                      "actor": None, "started": now(), "finished": now(), "duration_s": 0, "checks": [],
+                                      "metrics": {}, "evidence": [], "notes": [], "usage": None, "setup_failed": True})
+                    continue
+                save_result(rec, run_test(rec, tel, target, t, cfg["slow_test_timeout_s"].get(t["id"], cfg["test_timeout_s"])))
+                write_summary(rec)
+            rec.scope = {"target": name, "test": None}
+            target.down()
+            rec.state["ui"] = None
+            rec.push("ui", None)
+            target = None
+        if stop.is_set():
+            status = "stopped"
+    except KeyboardInterrupt:
+        status = "stopped"
+        rec.log("interrupted", level="warn")
+    except Exception as e:
+        status = "crashed"
+        rec.log(f"runner crashed: {e!r}", level="error", trace=traceback.format_exc())
+    finally:
+        rec.state["current"] = rec.state["ui"] = None
+        rec.push("current", None)
+        rec.push("ui", None)
+        if target:
+            target.down()
+        if board:
+            board.close()
+        tel.close()
+        rec.scope = {"target": None, "test": None}
+        set_run(rec, finished=now(), finished_t=time.time(), status=status)
+        write_summary(rec)
+    counts = Counter(r["status"] for rs in rec.state["results"].values() for r in rs.values())
+    rec.log(f"run {status}: " + ", ".join(f"{v} {k}" for k, v in counts.items()))
+    print(f"\nSummary: {d / 'summary.json'}")
+    if not a.exit:
+        print(f"Dashboard stays up at {url}  (Ctrl+C to quit)")
+        try:
+            threading.Event().wait()
+        except KeyboardInterrupt:
+            pass
+    rec.close()
+    sys.exit(1 if status != "finished" or counts[FAIL] or counts[ERROR] or
+             any(r.get("setup_failed") for rs in rec.state["results"].values() for r in rs.values()) else 0)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>E2E suite</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#f5f5f5;--card:#fff;--ink:#191919;--ink2:#666;--line:#e2e2e2;--accent:#257de0;--track:#d9e7f8;
+ --good:#0b8a1c;--bad:#c92a2a;--warn:#9a5b00;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#101010;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#303030;--accent:#338ced;--track:#1d3149;
+ --good:#4cc35c;--bad:#ff7b7b;--warn:#f0b04a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0}h2{font-size:13px;margin:0 0 10px;color:var(--ink2);font-weight:600}
+main{display:grid;gap:14px;padding:14px 20px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+.wide{grid-column:1/-1}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.sub{color:var(--ink2)}.grow{flex:1}
+#gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.gauge{text-align:center}.gauge svg{width:100%;max-width:170px;display:block;margin:auto}
+.gauge .val{font-size:22px;font-weight:600;fill:var(--ink)}.gauge .name{font-weight:600}
+.gauge path{fill:none;stroke-width:10;stroke-linecap:round}.gauge .t{stroke:var(--track)}.gauge .v{stroke:var(--accent);transition:stroke-dasharray .5s}
+.gauge .needle{stroke:var(--ink);stroke-width:2.5;stroke-linecap:round;transition:transform .5s;transform-origin:80px 80px}
+.bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--accent);width:0}
+#chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border-radius:999px;padding:2px 10px}.chip[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#cur .big{font-size:20px;font-weight:600}#cur ul,.det ul{margin:8px 0 0;padding:0;list-style:none}
+.scroll{overflow:auto;max-height:560px}
+table{border-collapse:collapse;width:100%}th{position:sticky;top:0;background:var(--card);text-align:left;color:var(--ink2);font-weight:600}
+th,td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}td.id{font-family:var(--mono);white-space:nowrap}
+tr.grp td{color:var(--ink2);font-weight:600;padding-top:14px}
+td.cell button{border:0;padding:0;background:none;white-space:nowrap;text-align:left}
+tr.now{background:var(--track)}
+.s-PASS,.s-SIM_PASS,.ok{color:var(--good)}.s-FAIL,.s-ERROR,.no{color:var(--bad)}.s-BLOCKED,.s-NEEDS_REVIEW{color:var(--warn)}.s-MISSING,.s-wait{color:var(--ink2)}
+.det{overflow-wrap:anywhere}.det pre{font:12px/1.5 var(--mono);white-space:pre-wrap;margin:4px 0 10px}
+.det h3{font-size:13px;margin:12px 0 2px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.tools input{flex:1;min-width:140px}
+#log{height:420px;overflow:auto;font:12px/1.55 var(--mono);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+#log div{white-space:pre-wrap;overflow-wrap:anywhere}#log .error{color:var(--bad)}#log .warn{color:var(--warn)}#log .debug{color:var(--ink2)}
+a{color:var(--accent)}
+#ui{margin:14px 20px 0;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}#ui a{font-weight:600;padding:6px 14px;border:1px solid var(--accent);border-radius:6px;text-decoration:none}
+#prompt{margin:14px 20px 0;padding:12px 16px;border:2px solid var(--warn);border-radius:8px;background:var(--card);font-size:18px;font-weight:600}
+</style>
+<header>
+  <h1>E2E suite</h1><span id="run" class="sub"></span><span id="conn" role="status"></span><span class="grow"></span>
+  <span id="elapsed" class="sub"></span><button id="stop">Stop after this test</button>
+</header>
+<div id="ui" hidden></div>
+<div id="prompt" role="alert" hidden></div>
+<main>
+  <section class="wide"><h2>Machine</h2><div id="gauges"></div></section>
+  <section id="cur"><h2>Current test</h2><div id="curBody"></div></section>
+  <section><h2>Progress</h2><div id="prog"></div><div class="bar"><i id="progBar"></i></div><div id="chips"></div>
+    <p class="sub" id="boards"></p></section>
+  <section><h2>Tests</h2><div class="scroll"><table id="tests"></table></div></section>
+  <section><h2>Result details</h2><div class="det scroll" id="det"><span class="sub">Select a result in the test table.</span></div></section>
+  <section class="wide"><h2>Live log</h2>
+    <div class="tools"><select id="src" aria-label="Source"><option value="">All sources</option></select>
+      <select id="lvl" aria-label="Level"><option value="">All levels</option><option value="warn">Warnings and errors</option><option value="error">Errors only</option></select>
+      <input id="q" placeholder="Filter text or test ID" aria-label="Filter log"><button id="pause">Pause</button></div>
+    <div id="log" tabindex="0" aria-label="Log lines"></div>
+    <p class="sub" id="files"></p></section>
+</main>
+<script>
+const $=i=>document.getElementById(i),ICON={PASS:'✓',SIM_PASS:'✓',FAIL:'✕',ERROR:'!',MISSING:'–',BLOCKED:'⊘',NEEDS_REVIEW:'?'};
+const LABEL={PASS:'Passed',SIM_PASS:'Passed (simulated)',FAIL:'Failed',ERROR:'Test kit error',MISSING:'Missing',BLOCKED:'Blocked',NEEDS_REVIEW:'Needs review'};
+let S={results:{},catalog:[],run:{targets:[],selected:[]},target_info:{}},logs=[],paused=false,filter=null,sel=null,peak={};
+function el(tag,props={},...kids){const e=document.createElement(tag);for(const k in props)k=='class'?e.className=props[k]:k in e?e[k]=props[k]:e.setAttribute(k,props[k]);e.append(...kids.filter(x=>x!=null));return e}
+const dur=s=>s<60?s.toFixed(1)+' s':Math.floor(s/60)+' min '+Math.round(s%60)+' s';
+
+// gauges: 240 degree dial
+const ARC='M 28.04 110 A 60 60 0 1 1 131.96 110',LEN=251.33;
+function gauge(id,name,pct,text,sub){
+  let g=$('g-'+id);
+  if(!g){g=el('div',{class:'gauge',id:'g-'+id});
+    g.innerHTML=`<svg viewBox="0 0 160 125" role="img"><path class="t" d="${ARC}"/><path class="v" d="${ARC}" stroke-dasharray="0 999"/><line class="needle" x1="80" y1="36" x2="80" y2="26"/><text class="val" x="80" y="90" text-anchor="middle"></text></svg><div class="name"></div><div class="sub"></div>`;
+    $('gauges').append(g)}
+  const p=pct==null?0:Math.max(0,Math.min(100,pct));
+  g.querySelector('.v').style.strokeDasharray=`${LEN*p/100} 999`;g.querySelector('.v').style.opacity=p?1:0;
+  g.querySelector('.needle').style.transform=`rotate(${-120+2.4*p}deg)`;
+  g.querySelector('.val').textContent=text;g.querySelector('.name').textContent=name;g.querySelector('.sub').textContent=sub;
+  g.querySelector('svg').setAttribute('aria-label',`${name}: ${text}`)}
+function tele(t){
+  const pk=(k,v)=>peak[k]=Math.max(peak[k]??0,v??0);
+  if(!t){gauge('cpu','CPU',null,'–','no live data');return}
+  gauge('cpu','CPU',t.cpu_pct,Math.round(t.cpu_pct)+'%',`peak ${Math.round(pk('c',t.cpu_pct))}%`+(t.cpu_temp_c?`, ${Math.round(t.cpu_temp_c)} °C`:''));
+  const g=t.gpu;gauge('gpu','GPU',g?.util_pct,g?.util_pct!=null?Math.round(g.util_pct)+'%':'–',g?`${g.mem_used_mb} of ${g.mem_total_mb} MB, ${g.temp_c} °C`:'not available');
+  gauge('ram','RAM',t.ram_pct,Math.round(t.ram_pct)+'%',`${(t.ram_used_mb/1024).toFixed(1)} of ${(t.ram_total_mb/1024).toFixed(1)} GB`);
+  let c=0,m=0,n=0;for(const k in t.containers){const x=t.containers[k];if(x.running){n++;c+=x.cpu_pct||0;m+=x.mem_mb||0}}
+  gauge('tc','Target CPU',n?c:null,n?c.toFixed(1)+'%':'–',n?`peak ${pk('t',c).toFixed(1)}%, 100% is one core`:'not running');
+  gauge('tm','Target RAM',n?m/t.ram_total_mb*100:null,n?(m<1024?m.toFixed(1)+' MB':(m/1024).toFixed(1)+' GB'):'–',n?`peak ${pk('m',m).toFixed(1)} MB`:'not running');
+  board(S.board)}
+function board(b){S.board=b;if(!b||S.run.finished){gauge('heap','ESP32 free heap',null,'–',S.no_board||'not connected');gauge('ecpu','ESP32 CPU',null,'–',S.no_board||'not connected');return}
+  const c=(b.cpu0+b.cpu1)/2;gauge('ecpu','ESP32 CPU',c,Math.round(c)+'%',`core 0 ${b.cpu0}%, core 1 ${b.cpu1}%`);
+  gauge('heap','ESP32 free heap',b.heap/240000*100,(b.heap/1024).toFixed(0)+' KB',`largest block ${(b.largest/1024).toFixed(0)} KB, Wi-Fi ${b.rssi||'–'} dBm`)}
+function ui(u){S.ui=u;const e=$('ui');e.hidden=!u;e.replaceChildren();if(!u)return;
+  const data=()=>el('a',{href:'/data',target:'_blank'},'Live data');
+  if(!u.url)return e.append(data(),el('span',{class:'sub'},`${u.name} has no web page of its own, so this shows its messages`));
+  e.append(el('a',{href:u.url,target:'_blank',rel:'noopener'},`Open ${u.name}`),data(),...[u.login&&`Login: ${u.login}`,u.where].filter(Boolean).map(t=>el('span',{class:'sub'},t)))}
+function prompt_(t){S.prompt=t;$('prompt').hidden=!t;$('prompt').textContent=t||''}
+
+function checks(list){return el('ul',{},...list.map(c=>el('li',{},el('span',{class:c.ok?'ok':'no'},c.ok?'✓ ':'✕ '),c.name,
+  c.ok?null:el('span',{class:'sub'},` (expected ${JSON.stringify(c.expected)}, got ${JSON.stringify(c.actual)})`))))}
+function current(){
+  const c=S.current,b=$('curBody');b.replaceChildren();
+  if(!c){b.append(el('span',{class:'sub'},S.run.finished?`Run ${S.run.status}.`:'Starting the target…'));return}
+  b.append(...[el('div',{class:'big'},`${c.id}: ${c.title}`),el('div',{class:'sub'},`${c.target} · ${c.group} · `,el('span',{id:'curT'})),el('div',{},'Must show: '+c.criteria),c.stage?el('p',{},el('b',{},c.stage)):null,checks(c.checks||[])].filter(x=>x))}
+function all(){return Object.values(S.results).flatMap(r=>Object.values(r))}
+function progress(){
+  const total=S.run.targets.length*S.run.selected.length,rs=all(),n={};rs.forEach(r=>n[r.status]=(n[r.status]||0)+1);
+  $('prog').textContent=`${rs.length} of ${total} tests done`;$('progBar').style.width=(total?rs.length/total*100:0)+'%';
+  $('chips').replaceChildren(...Object.keys(ICON).filter(k=>n[k]).map(k=>el('button',{class:'chip','aria-pressed':String(filter==k),title:S.status_help[k],
+    onclick(){filter=filter==k?null:k;progress();table()}},el('span',{class:'s-'+k},ICON[k]),` ${LABEL[k]} ${n[k]}`)))}
+function table(){
+  const T=S.run.targets,t=$('tests');t.replaceChildren(el('tr',{},el('th',{},'ID'),el('th',{},'Test'),...T.map(x=>el('th',{},x))));let g;
+  for(const c of S.catalog){if(!S.run.selected.includes(c.id))continue;
+    if(filter&&!T.some(x=>S.results[x]?.[c.id]?.status==filter))continue;
+    if(c.group!=g)t.append(el('tr',{class:'grp'},el('td',{colSpan:2+T.length},g=c.group)));
+    t.append(el('tr',{class:S.current?.id==c.id?'now':''},el('td',{class:'id'},c.id),el('td',{},c.title),...T.map(x=>{
+      const r=S.results[x]?.[c.id];
+      if(!r)return el('td',{class:'s-wait'},S.current?.id==c.id&&S.current.target==x?'Running':'Waiting');
+      return el('td',{class:'cell'},el('button',{class:'s-'+r.status,onclick(){sel=[x,c.id];details()}},`${ICON[r.status]} ${LABEL[r.status]}`))})))}}
+function details(){
+  const r=sel&&S.results[sel[0]]?.[sel[1]];if(!r)return;
+  const js=v=>el('pre',{},JSON.stringify(v,null,2)),d=$('det');
+  d.replaceChildren(...[el('b',{},`${r.id}: ${r.title}`),el('div',{class:'s-'+r.status},`${ICON[r.status]} ${LABEL[r.status]}`),
+    el('div',{class:'sub'},S.status_help[r.status]),r.reason?el('p',{},r.reason):null,
+    el('div',{class:'sub'},`${r.target} · ${r.actor||'not run'} · ${dur(r.duration_s)} · `,el('a',{href:`/files/results/${r.target}/${r.id}.json`,target:'_blank'},'JSON'))].filter(x=>x));
+  const add=(h,x)=>d.append(el('h3',{},h),x);
+  if(r.checks.length)add('Checks',checks(r.checks));
+  if(Object.keys(r.metrics).length)add('Measurements',js(r.metrics));
+  if(r.notes.length)add('Notes',el('ul',{},...r.notes.map(n=>el('li',{},n))));
+  if(r.evidence.length)add('Evidence',js(r.evidence.map(e=>({[e.what]:e.value}))));
+  if(r.traceback)add('Traceback',el('pre',{},r.traceback));
+  if(r.wifi_ping)add('Wi-Fi to the board during this test',js(r.wifi_ping));
+  if(r.usage)add('Machine usage',js(r.usage))}
+
+function shown(l){const v=$('lvl').value,q=$('q').value.toLowerCase();
+  return(!$('src').value||l.source==$('src').value)&&(!v||l.level=='error'||(v=='warn'&&l.level=='warn'))&&(!q||`${l.test||''} ${l.msg}`.toLowerCase().includes(q))}
+const line=l=>el('div',{class:l.level},`${l.ts.slice(11,23)} ${(l.test||'').padEnd(7)}${l.source.padEnd(9)} ${l.msg}`);
+const srcs=new Set;
+function source(l){if(!srcs.has(l.source)){srcs.add(l.source);$('src').append(el('option',{value:l.source},l.source))}}
+function relog(){const L=$('log');L.replaceChildren(...logs.filter(shown).slice(-1500).map(line));L.scrollTop=L.scrollHeight}
+function addLog(l){logs.push(l);if(logs.length>6000)logs.splice(0,1000);source(l);if(paused||!shown(l))return;
+  const L=$('log'),end=L.scrollHeight-L.scrollTop-L.clientHeight<40;L.append(line(l));while(L.childNodes.length>1500)L.firstChild.remove();if(end)L.scrollTop=L.scrollHeight}
+['src','lvl','q'].forEach(i=>$(i).addEventListener('input',relog));
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'Pause';if(!paused)relog()};
+$('stop').onclick=async()=>{$('stop').disabled=true;await fetch('/api/stop',{method:'POST',headers:{'X-E2E':'1'}})};
+
+function runInfo(){const r=S.run;$('run').textContent=`Run ${r.id}, ${r.status}`;$('stop').hidden=!!r.finished;
+  const b=r.host?.board;$('boards').textContent=b?`Board: ${b.chip} on ${b.port.split('/').pop()}`+(S.no_board?` (not used: ${S.no_board})`:''):r.host?'No board connected':'';
+  $('files').textContent='Full logs: '+`runs/${r.id}/ (events, mqtt, serial, http, containers and telemetry .jsonl, results/, summary.json)`}
+setInterval(()=>{const r=S.run;if(r.started_t)$('elapsed').textContent=dur((r.finished_t||Date.now()/1000)-r.started_t);
+  if($('curT')&&S.current)$('curT').textContent=dur(Math.max(0,Date.now()/1000-S.current.started))},200);
+let ready=false,early=[];
+async function load(){ready=false;S=await(await fetch('/api/state')).json();logs=S.log;logs.forEach(source);runInfo();current();progress();table();details();relog();tele(S.telemetry);prompt_(S.prompt);ui(S.ui);
+  // replay what arrived while loading, skipping log lines and checks the snapshot already has
+  const seen=new Set([...logs,...(S.current?.checks||[])].map(l=>l.ts+(l.msg||l.name)));ready=true;
+  for(const[f,d]of early.splice(0))if(!d?.ts||!seen.has(d.ts+(d.msg||d.name)))f(d)}
+const es=new EventSource('/events'),on=(k,f)=>es.addEventListener(k,e=>{const d=JSON.parse(e.data);ready?f(d):early.push([f,d])});
+es.onopen=()=>{$('conn').textContent='';load()};
+es.onerror=()=>{$('conn').textContent='Connection lost. Is the suite still running?'};
+on('log',addLog);on('telemetry',t=>{S.telemetry=t;tele(t)});on('board',board);on('prompt',prompt_);on('ui',ui);
+on('run',r=>{S.run=r;runInfo();current();progress()});
+on('current',c=>{S.current=c;current();table()});
+on('check',c=>{if(S.current&&c.test==S.current.id){(S.current.checks??=[]).push(c);current()}});
+on('result',r=>{(S.results[r.target]??={})[r.id]=r;progress();table();if(!sel||['FAIL','ERROR'].includes(r.status)){sel=[r.target,r.id]}details()});
+</script>
+</html>

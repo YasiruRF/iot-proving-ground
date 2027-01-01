@@ -1,0 +1,18 @@
+services:
+  broker:
+    image: ghcr.io/absmach/fluxmq:latest
+    user: "0:0"  # its own user cannot write to a fresh volume
+    labels: [e2e-suite=1]
+    ports:
+      - "127.0.0.1:${E2E_MQTT}:1883"
+      - "127.0.0.1:${E2E_MQTTS}:8883"
+      - "127.0.0.1:${E2E_WS}:8084"
+      - "127.0.0.1:${E2E_V5}:1884"
+      - "127.0.0.1:${E2E_UI}:8080"
+      - "127.0.0.1:${E2E_API}:5683/udp"
+    command: ["--config", "/cfg/fluxmq.yaml"]
+    volumes:
+      - "${E2E_RUNTIME}:/cfg:ro"
+      - data:/tmp/fluxmq
+volumes:
+  data:

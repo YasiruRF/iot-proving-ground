@@ -1,0 +1,24 @@
+services:
+  broker:
+    image: emqx/emqx:latest
+    labels: [e2e-suite=1]
+    ports:
+      - "127.0.0.1:${E2E_MQTT}:1883"
+      - "127.0.0.1:${E2E_MQTTS}:8883"
+      - "127.0.0.1:${E2E_WS}:8083"
+      - "127.0.0.1:${E2E_UI}:18083"
+      - "127.0.0.1:${E2E_API}:5683/udp"
+    hostname: emqx.local
+    environment:
+      EMQX_NODE__NAME: emqx@127.0.0.1
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: ${E2E_ADMIN_PW}
+      EMQX_AUTHORIZATION__NO_MATCH: deny
+      EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CERTFILE: /certs/server.crt
+      EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__KEYFILE: /certs/server.key
+      EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CACERTFILE: /certs/ca.crt
+      EMQX_LOG__CONSOLE__LEVEL: info
+    volumes:
+      - "${E2E_RUNTIME}:/certs:ro"
+      - data:/opt/emqx/data
+volumes:
+  data:

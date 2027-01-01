@@ -1,0 +1,15 @@
+services:
+  broker:
+    image: emqx/nanomq:latest-full  # the plain image has no TLS listener and no SQLite
+    labels: [e2e-suite=1]
+    ports:
+      - "127.0.0.1:${E2E_MQTT}:1883"
+      - "127.0.0.1:${E2E_MQTTS}:8883"
+      - "127.0.0.1:${E2E_WS}:8083"
+      - "127.0.0.1:${E2E_API}:8081"
+    command: ["--conf", "/cfg/nanomq.conf"]
+    volumes:
+      - "${E2E_RUNTIME}:/cfg:ro"
+      - data:/data
+volumes:
+  data:
