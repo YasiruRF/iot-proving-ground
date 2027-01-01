@@ -262,7 +262,7 @@ class Platform(Broker):
     def join(self, ctx, wait=True, login=None, **kw):
         name, pw = login or self.device(ctx, "esp32")
         cid, user, right = self.login(name)
-        kw = {"cid": cid, "user": user, "mqtt_password": right, "wrap": self.wrap, **self.board_extra(name), **kw}
+        kw = {"cid": cid, "user": user, "mqtt_password": right, "wrap": self.wrap, "attr_retain": 0, **self.board_extra(name), **kw}
         if login and pw != right:
             kw.update(self.wrong_login(name))
         return super().join(ctx, wait, (name, pw), **kw)

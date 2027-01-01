@@ -8,7 +8,7 @@ A classic ESP32 on USB can take part; without one, devices are simulated and the
 
 Needs Linux, Python 3.12, Docker with Compose, OpenSSL, `make`, and PlatformIO (`pio`) if you use a board. Chromium or Chrome is
 used for screenshots if it is there. Plan for 16 GB of free memory and about 50 GB of disk for all images. The first run downloads
-them; a full run takes several hours.
+them; a full run takes roughly 4 to 6 hours.
 
 ```sh
 ./run.sh                                   # everything in config.json, with a live dashboard at http://localhost:8800

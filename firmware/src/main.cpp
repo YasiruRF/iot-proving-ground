@@ -56,6 +56,7 @@ struct Cfg {
   char wAck[80], wAttr[80];  // the same around replies and metadata, with %BODY%
   char fwUrl[220];  // native OTA: download address with %V% for the version; empty = not used
   char fwTitle[40];
+  bool attrRetain;  // brokers need it to keep the metadata; platforms store it themselves
   int port, keepalive, health_s;
   bool tls;
 } cfg;
@@ -107,6 +108,7 @@ static bool loadCfg(const String &s) {
   str(j, "w_attr", cfg.wAttr, sizeof cfg.wAttr);
   str(j, "fw_url", cfg.fwUrl, sizeof cfg.fwUrl);
   str(j, "fw_title", cfg.fwTitle, sizeof cfg.fwTitle);
+  cfg.attrRetain = num(j, "attr_retain", 1) != 0;
   cfg.port = num(j, "port", 1883);
   cfg.keepalive = num(j, "keepalive", 15);
   cfg.health_s = num(j, "health_s", 30);
@@ -437,7 +439,7 @@ static void onMqtt(void *, esp_event_base_t, int32_t id, void *data) {
       char a[220];
       snprintf(a, sizeof a, "{\"fw_version\":\"%s\",\"chip\":\"%s\",\"mac\":\"%s\",\"boot\":%u,\"reset\":\"%s\"}",
                FW_VERSION, ESP.getChipModel(), WiFi.macAddress().c_str(), boots, resetName());
-      esp_mqtt_client_publish(mqtt, cfg.attr, envelope(cfg.wAttr, a).c_str(), 0, 1, 1);
+      esp_mqtt_client_publish(mqtt, cfg.attr, envelope(cfg.wAttr, a).c_str(), 0, 1, cfg.attrRetain);
     }
     if (cfg.fwUrl[0]) {  // tells the platform's own OTA page what is running
       char a[160];
