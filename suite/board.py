@@ -1,4 +1,5 @@
 """The physical ESP32: build, flash, drive over USB serial, and serve OTA images."""
+import termios
 import hashlib
 import json
 import os
@@ -41,6 +42,7 @@ def lan_ip(cfg):
 class Board:
     def __init__(self, rec, cfg, info):
         self.rec, self.cfg, self.info, self.port = rec, cfg, info, info["by_id"]
+        self.clock_ok = True  # until a greeting says it restarted
         self.ip = lan_ip(cfg["lan_ip"])
         sec = read_secrets()
         self.ssid, self.wpass = sec.get("WIFI_SSID", ""), sec.get("WIFI_PASSWORD", "")
@@ -164,21 +166,12 @@ class Board:
                 continue
             try:
                 buf += self.s.read(self.s.in_waiting or 1)
-            except (OSError, TypeError, serial.SerialException):
+            except (OSError, TypeError, termios.error):
                 if self.closed or self.paused:
                     continue
                 self.rec.log("serial port gone (board unplugged?)", level="warn", source="board")
                 self._add({"ev": "unplugged"})
-                buf = b""
-                while not self.closed:
-                    time.sleep(0.2)
-                    try:
-                        self.s.close()
-                        self._open()
-                        self._add({"ev": "plugged"})
-                        break
-                    except (OSError, serial.SerialException):
-                        pass
+                buf = self._replugged() or b""
                 continue
             *lines, buf = buf.split(b"\n")
             buf = buf[-4096:]
@@ -201,6 +194,33 @@ class Board:
                     last, repeats = text, 0
                     self.rec.serial("RECV", {"raw": text[:500]})
 
+    def _replugged(self):
+        """Wait for the board to come back. A port opened right after it appears can give junk or nothing, so insist on a readable event."""
+        while not self.closed:
+            time.sleep(0.2)
+            got = b""
+            try:
+                self.s.close()
+                if not os.path.exists(self.port):
+                    continue
+                time.sleep(1)
+                self._open()
+                self.s.baudrate = 9600  # changing the speed makes the driver really set it
+                self.s.baudrate = 115200
+                end = time.time() + 6  # the board reports once a second
+                while not self.halted and not (b'{"ev"' in got and got.endswith(b"\n")):
+                    if self.closed or time.time() > end:
+                        raise OSError(f"no readable event, {len(got)} bytes, starting {got[:16].hex() or 'empty'}")
+                    got = (got + self.s.read(self.s.in_waiting or 1))[-65536:]
+            except (OSError, termios.error, TypeError) as e:
+                self.rec.log(f"USB not ready yet ({e}); trying again", level="warn", source="board")
+                continue
+            # it counts its lines from 1 again; forgetting the old ones makes us ask for any we missed, such as its greeting
+            self.seen, self.top = set(), 0
+            self.rec.log("board is back on USB", source="board")
+            self._add({"ev": "plugged"})
+            return got
+
     def _event(self, ev):
         i = ev.get("i", 0)
         if ev["ev"] == "hello":
@@ -218,7 +238,11 @@ class Board:
             self.rec.state["board"] = ev
             self.rec.push("board", ev)
         if ev["ev"] == "hello":
-            self.hello = ev
+            self.hello, self.clock_ok = ev, False
+        elif ev["ev"] == "time_set":
+            self.clock_ok = True
+        # the board sends no readings until it knows the time, so repeat this until it confirms
+        if ev["ev"] in ("hello", "bad_line", "stats") and not self.clock_ok:
             try:
                 self.send(cmd="time", ms=int(time.time() * 1000))
             except Exception as e:
@@ -263,7 +287,7 @@ class Board:
     def send(self, **cmd):
         self.rec.serial("SEND", cmd)
         with self.lock:
-            self.s.write((json.dumps(cmd) + "\n").encode())
+            self.s.write(("\n" + json.dumps(cmd) + "\n").encode())  # first end any junk left on the line
 
     def mark(self):
         with self.cv:
@@ -323,6 +347,10 @@ class Board:
         try:
             return self.wait("mqtt_up", mark, timeout)
         except TimeoutError:
+            evs = self.since(mark)
+            back = max((i for i, e in enumerate(evs) if e["ev"] == "plugged"), default=-1)
+            if not evs[back + 1:]:
+                raise RuntimeError(f"heard nothing from the board over USB for {timeout} s")
             if not self.since(mark, "wifi_up"):
                 raise Blocked("board lost the Wi-Fi and could not rejoin")
             errs = [e for e in self.since(mark) if e["ev"] in ("mqtt_error", "mqtt_refused")]

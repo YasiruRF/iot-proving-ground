@@ -144,9 +144,13 @@ class BoardTests:
         ctx.check("it was a real cold boot", h["reset"] == "POWERON", "POWERON", h["reset"])
         ctx.check("saved settings survived", h["nvs_ok"] and h["cfg"] and h["cid"] == name and h["interval_ms"] == 700,
                   [True, name, 700], [h["nvs_ok"], h["cid"], h["interval_ms"]])
-        # opening the USB port can reset the chip once more, hence up to 3
-        ctx.check("boot counter moved on, no boot loop", 1 <= h["boots"] - before["boots"] <= 3, "1 to 3",
-                  h["boots"] - before["boots"])
+        # plugging in and opening the USB port both restart the chip a few times, so the count alone does not show a boot loop
+        ctx.metric("boots_during_power_cut", h["boots"] - before["boots"])
+        ctx.check("boot counter moved on", h["boots"] > before["boots"], f"above {before['boots']}", h["boots"])
+        settled = self.board.mark()
+        ctx.sleep(10)
+        again = len(self.board.since(settled, "hello"))
+        ctx.check("no boot loop: no restart in the 10 s after it reconnected", again == 0, 0, again)
         self.flowing(ctx, obs, name, "after the power cut")
 
     def b_H5(self, ctx):

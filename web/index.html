@@ -13,17 +13,21 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
 header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
 h1{font-size:16px;margin:0}h2{font-size:13px;margin:0 0 10px;color:var(--ink2);font-weight:600}
-main{display:grid;gap:12px;padding:12px 20px 24px;grid-template-columns:repeat(12,minmax(0,1fr))}
+#page{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,29vw,520px);align-items:start}
+main{display:grid;gap:12px;padding:12px 12px 24px 20px;grid-template-columns:repeat(12,minmax(0,1fr))}
+header{position:sticky;top:0;z-index:5;min-height:55px}#side{position:sticky;top:55px;height:calc(100vh - 55px);padding:12px 20px 12px 0}#side section{height:100%;display:flex;flex-direction:column}
 section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0}
-.c2{grid-column:span 2}.c3{grid-column:span 3}.c4{grid-column:span 4}.c6{grid-column:span 6}.c8{grid-column:span 8}.wide{grid-column:1/-1}.tall{grid-row:span 2}
-@media(max-width:1150px){.c2{grid-column:span 4}.c3{grid-column:span 6}.c4,.c6,.c8{grid-column:1/-1}}
-@media(max-width:600px){main{padding:12px}.c2{grid-column:span 6}.c3{grid-column:1/-1}}
+.c2{grid-column:span 2}.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c8{grid-column:span 8}.wide{grid-column:1/-1}.tall{grid-row:span 2}
+@media(max-width:1250px){.c3{grid-column:span 6}.c4,.c5,.c6{grid-column:1/-1}}
+@media(max-width:900px){#page{grid-template-columns:minmax(0,1fr)}main{padding-right:20px}header{position:static}#side{position:static;height:70vh;padding:0 20px 20px}}
+@media(max-width:600px){main{padding:12px}#side{padding:0 12px 12px}.c3.tall{grid-column:span 6}.c3:not(.tall){grid-column:1/-1}}
 button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
 button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .sub{color:var(--ink2)}.grow{flex:1}
 /* instrument dials: the same dark face in both themes, like a car's */
-.dial{display:flex;flex-direction:column;align-items:center}.dial h2{align-self:flex-start;margin-bottom:6px}
+.dial{display:flex;flex-direction:column;align-items:center}.dial .nm{align-self:flex-start;margin-bottom:6px}
+.lcds{display:flex;flex-wrap:wrap;gap:12px 18px}.ro{flex:1 1 auto;align-items:flex-start}.ro .nm{margin:0;font-weight:600}.ro .lcd{margin-top:5px}.ro .sub{text-align:left}
 .dial .face{width:100%;max-width:176px;display:block}.dial.tall .face{max-width:270px}
 .face .rim{fill:#15171a;stroke:#8b9097;stroke-width:5}.face .tk{stroke:#e9ebee;stroke-width:1.2}.face .mj{stroke-width:2.6}
 .face .red{fill:none;stroke:#e5484d;stroke-width:6}.face text{fill:#e9ebee;font-size:14px;font-weight:600;text-anchor:middle;dominant-baseline:central}
@@ -34,7 +38,7 @@ button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 .dial .sub{margin-top:7px;text-align:center;font-size:13px}
 @media(prefers-reduced-motion:reduce){.face .needle{transition:none}}
 .bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--accent);width:0}
-#chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border-radius:999px;padding:2px 10px}.chip[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border-radius:999px;padding:1px 8px;font-size:13px}.chip[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 #cur .big{font-size:20px;font-weight:600}#cur ul,.det ul{margin:8px 0 0;padding:0;list-style:none}
 .scroll{overflow:auto;max-height:560px}
 table{border-collapse:collapse;width:100%}th{position:sticky;top:0;background:var(--card);text-align:left;color:var(--ink2);font-weight:600}
@@ -46,13 +50,13 @@ tr.now{background:var(--track)}
 .det{overflow-wrap:anywhere}.det pre{font:12px/1.5 var(--mono);white-space:pre-wrap;margin:4px 0 10px}
 .det h3{font-size:13px;margin:12px 0 2px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.tools input{flex:1;min-width:140px}
-#log{height:420px;overflow:auto;font:12px/1.55 var(--mono);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+#log{flex:1;min-height:0;overflow:auto;font:12px/1.55 var(--mono);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
 #log div{white-space:pre-wrap;overflow-wrap:anywhere}#log .error{color:var(--bad)}#log .warn{color:var(--warn)}#log .debug{color:var(--ink2)}
 a{color:var(--accent)}
 #ui a{display:inline-block;font-weight:600;padding:6px 14px;margin:0 6px 8px 0;border:1px solid var(--accent);border-radius:8px;text-decoration:none}#ui div{overflow-wrap:anywhere}
 .big2{font-size:30px;font-weight:650;line-height:1.15;font-variant-numeric:tabular-nums}
 dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 10px;margin:0}dt{color:var(--ink2)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
-.compact th.tg{writing-mode:vertical-rl;transform:rotate(180deg);padding:8px 4px;text-align:left;vertical-align:bottom;white-space:nowrap;border-bottom:0;border-top:1px solid var(--line)}.compact th{vertical-align:bottom}
+.compact th{vertical-align:bottom}.compact th.tg{padding:8px 2px}.tg span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap}.compact th.tg{text-align:center}
 .compact td.cell,.compact td.s-wait{text-align:center;padding:5px 2px}.compact td.cell button{width:24px;text-align:center;font-weight:700}
 #strip{margin:12px 20px 0;padding:10px 16px;border:2px solid var(--warn);border-radius:12px;background:var(--card);display:flex;gap:12px;align-items:center;font-weight:600}#strip[hidden]{display:none}
 dialog{width:min(560px,calc(100vw - 32px));border:3px solid var(--warn);border-radius:20px;padding:26px 28px;background:var(--card);color:var(--ink)}
@@ -70,30 +74,32 @@ dialog::backdrop{background:rgb(0 0 0/.6)}dialog h2{font-size:28px;line-height:1
   <h2 id="aT"></h2><p id="aX"></p><ol id="steps"></ol>
   <div class="row"><span id="left"></span><span class="sub" id="leftT"></span><span class="grow"></span><button id="quiet">Silence</button><button id="hide">Hide</button></div>
 </dialog>
+<div id="page">
 <main>
-  <section class="dial c3 tall" id="g-cpu"></section>
-  <section class="dial c3 tall" id="g-ram"></section>
+  <section class="dial c3 tall" id="g-ecpu"></section>
+  <section class="dial c3 tall" id="g-heap"></section>
   <section id="cur" class="c6"><h2>Current test</h2><div id="curBody"></div></section>
   <section class="c3"><h2>Progress</h2><div id="prog"></div><div class="bar"><i id="progBar"></i></div><div id="chips"></div></section>
   <section class="c3"><h2>System under test</h2><div id="ui"></div></section>
-  <section class="dial c2" id="g-gpu"></section>
-  <section class="dial c2" id="g-tc"></section>
-  <section class="dial c2" id="g-tm"></section>
-  <section class="dial c2" id="g-ecpu"></section>
-  <section class="dial c2" id="g-heap"></section>
-  <section class="c2"><h2>ESP32 board</h2><dl id="boards"></dl></section>
-  <section class="c8"><h2>Tests</h2><div class="scroll"><table id="tests"></table></div></section>
-  <section class="c4"><h2>Result details</h2><div class="det scroll" id="det"><span class="sub">Select a result in the test table.</span></div></section>
-  <section class="wide"><h2>Live log</h2>
+  <section class="c5"><h2>This PC</h2><div class="lcds"><div class="dial ro" id="g-cpu"></div><div class="dial ro" id="g-ram"></div><div class="dial ro" id="g-gpu"></div></div></section>
+  <section class="c4"><h2>Used by the system under test</h2><div class="lcds"><div class="dial ro" id="g-tc"></div><div class="dial ro" id="g-tm"></div></div></section>
+  <section class="c3"><h2>ESP32 board</h2><dl id="boards"></dl></section>
+  <section class="wide"><h2>Tests</h2><div class="scroll"><table id="tests"></table></div></section>
+  <section class="wide" id="detBox"><h2>Result details</h2><div class="det scroll" id="det"><span class="sub">Select a result in the test table.</span></div></section>
+</main>
+<aside id="side">
+  <section><h2>Live log</h2>
     <div class="tools"><select id="src" aria-label="Source"><option value="">All sources</option></select>
       <select id="lvl" aria-label="Level"><option value="">All levels</option><option value="warn">Warnings and errors</option><option value="error">Errors only</option></select>
       <input id="q" placeholder="Filter text or test ID" aria-label="Filter log"><button id="pause">Pause</button></div>
     <div id="log" tabindex="0" aria-label="Log lines"></div>
     <p class="sub" id="files"></p></section>
-</main>
+</aside>
+</div>
 <script>
 const $=i=>document.getElementById(i),ICON={PASS:'✓',SIM_PASS:'✓',FAIL:'✕',ERROR:'!',MISSING:'–',BLOCKED:'⊘',NEEDS_REVIEW:'?'};
 const LABEL={PASS:'Passed',SIM_PASS:'Passed (simulated)',FAIL:'Failed',ERROR:'Test kit error',MISSING:'Missing',BLOCKED:'Blocked',NEEDS_REVIEW:'Needs review'};
+const SHORT={...LABEL,SIM_PASS:'Simulated',ERROR:'Kit error',NEEDS_REVIEW:'Review'};
 let S={results:{},catalog:[],run:{targets:[],selected:[]},target_info:{}},logs=[],paused=false,filter=null,sel=null,peak={};
 function el(tag,props={},...kids){const e=document.createElement(tag);for(const k in props)k=='class'?e.className=props[k]:k in e?e[k]=props[k]:e.setAttribute(k,props[k]);e.append(...kids.filter(x=>x!=null));return e}
 const dur=s=>s<60?s.toFixed(1)+' s':Math.floor(s/60)+' min '+Math.round(s%60)+' s';
@@ -114,11 +120,11 @@ function gauge(id,o){
     for(let i=0;i<=n;i++){const m=i%5==0,[a,b]=pol(84,i/n),[c,d]=pol(m?72:78,i/n);t+=`<line class="tk${m?' mj':''}" x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`;
       if(m){const[x,y]=pol(55,i/n);t+=`<text x="${x}" y="${y}">${+(o.max*i/n).toFixed(2)}</text>`}}
     let red='';if(o.red){const[a,b]=pol(81,o.red[0]/o.max),[c,d]=pol(81,o.red[1]/o.max);red=`<path class="red" d="M${a} ${b}A81 81 0 0 1 ${c} ${d}"/>`}
-    g.innerHTML=`<h2></h2><svg class="face" viewBox="0 0 200 200" role="img"><circle class="rim" cx="100" cy="100" r="96"/>${red}${t}<text class="unit" x="100" y="146">${o.unit}</text><path class="needle" d="M97 116L98.8 30L101.2 30L103 116Z"/><circle class="cap" cx="100" cy="100" r="9"/></svg><div class="lcd"><span></span><b></b></div><div class="sub"></div>`}
+    g.innerHTML=(g.classList.contains('ro')?'<div class="nm"></div>':`<h2 class="nm"></h2><svg class="face" viewBox="0 0 200 200" role="img"><circle class="rim" cx="100" cy="100" r="96"/>${red}${t}<text class="unit" x="100" y="146">${o.unit}</text><path class="needle" d="M97 116L98.8 30L101.2 30L103 116Z"/><circle class="cap" cx="100" cy="100" r="9"/></svg>`)+`<div class="lcd"><span></span><b></b></div><div class="sub"></div>`}
   const off=o.v==null,p=off?0:Math.max(0,Math.min(1.02,o.v/o.max)),q=x=>g.querySelector(x),d=off?'--':o.text;
-  g.classList.toggle('off',off);q('.needle').style.transform=`rotate(${-135+270*p}deg)`;
-  q('h2').textContent=o.name;if(g.dataset.d!=d||!q('.lcd svg')){g.dataset.d=d;q('.lcd span').innerHTML=lcd(d)}
-  q('.lcd b').textContent=o.tu;q('.sub').textContent=o.sub;q('.face').setAttribute('aria-label',`${o.name}: ${off?'no data':o.text+' '+o.tu}`)}
+  g.classList.toggle('off',off);if(q('.needle'))q('.needle').style.transform=`rotate(${-135+270*p}deg)`;
+  q('.nm').textContent=o.name;if(g.dataset.d!=d||!q('.lcd svg')){g.dataset.d=d;q('.lcd span').innerHTML=lcd(d)}
+  q('.lcd b').textContent=o.tu;q('.sub').textContent=o.sub;q('.face')?.setAttribute('aria-label',`${o.name}: ${off?'no data':o.text+' '+o.tu}`)}
 const PCT={max:100,parts:5,unit:'%',tu:'%',red:[85,100]},fit=v=>[1,2,4,8,16,32,64,128].find(x=>x>=v)||256; // the target dials change scale with their peak
 function tele(t){
   const pk=(k,v)=>peak[k]=Math.max(peak[k]??0,v??0),r=v=>String(Math.round(v)),two=v=>v.toFixed(v<10?2:1);
@@ -128,12 +134,12 @@ function tele(t){
   gauge('gpu',{...PCT,name:'GPU',v:g?.util_pct,text:g?.util_pct!=null&&r(g.util_pct),sub:g?`${g.mem_used_mb} of ${g.mem_total_mb} MB, ${g.temp_c} °C`:'Not available'});
   let c=0,m=0,n=0;for(const k in t?.containers||{}){const x=t.containers[k];if(x.running){n++;c+=(x.cpu_pct||0)/100;m+=(x.mem_mb||0)/1024}}
   if(S.ui?.name!=peak.who){peak.who=S.ui?.name;peak.t=peak.m=0}
-  gauge('tc',{name:'Target CPU',v:n?c:null,max:fit(pk('t',c)),parts:4,unit:'cores',text:two(c),tu:'cores',sub:n?`Peak ${two(peak.t)} of ${t.cpu_cores_pct.length} cores`:'Not running'});
-  gauge('tm',{name:'Target RAM',v:n?m:null,max:fit(pk('m',m)),parts:4,unit:'GB',text:two(m),tu:'GB',sub:n?`Peak ${two(peak.m)} GB`:'Not running'});
+  gauge('tc',{name:'CPU',v:n?c:null,max:fit(pk('t',c)),parts:4,unit:'cores',text:two(c),tu:'cores',sub:n?`Peak ${two(peak.t)} of ${t.cpu_cores_pct.length} cores`:'Not running'});
+  gauge('tm',{name:'RAM',v:n?m:null,max:fit(pk('m',m)),parts:4,unit:'GB',text:two(m),tu:'GB',sub:n?`Peak ${two(peak.m)} GB`:'Not running'});
   board(S.board)}
 function board(b){S.board=b;const on=b&&!S.run.finished,why=S.no_board||'Not connected',c=on?(b.cpu0+b.cpu1)/2:null;
   gauge('ecpu',{...PCT,name:'ESP32 CPU',v:c,text:on&&String(Math.round(c)),sub:on?`Core 0 ${b.cpu0}%, core 1 ${b.cpu1}%`:why});
-  gauge('heap',{name:'ESP32 free memory',v:on?b.heap/1024:null,max:240,parts:4,unit:'KB',tu:'KB',red:[0,20],text:on&&(b.heap/1024).toFixed(0),sub:on?`Largest block ${(b.largest/1024).toFixed(0)} KB`:why});
+  gauge('heap',{name:'ESP32 free RAM',v:on?b.heap/1024:null,max:240,parts:4,unit:'KB',tu:'KB',red:[0,20],text:on&&(b.heap/1024).toFixed(0),sub:on?`Largest block ${(b.largest/1024).toFixed(0)} KB`:why});
   const h=S.run.host?.board,w=on&&b.rssi,rows=[['Chip',h?h.chip:'None found'],['Port',h?h.port.split('/').pop():'–'],['Wi-Fi',w?`${w} dBm, ${w>-60?'strong':w>-72?'fair':'weak'}`:'–'],['In use',S.run.finished?'Run ended':S.no_board?'No':h?'Yes':'No']];
   $('boards').replaceChildren(...rows.flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)]))}
 function ui(u){S.ui=u;const e=$('ui');e.replaceChildren();if(!u)return e.append(el('span',{class:'sub'},S.run.finished?'The run has ended.':'Starting, the link appears here.'));
@@ -173,16 +179,16 @@ function progress(){
   const total=S.run.targets.length*S.run.selected.length,rs=all(),n={};rs.forEach(r=>n[r.status]=(n[r.status]||0)+1);
   $('prog').replaceChildren(el('span',{class:'big2'},total?Math.floor(rs.length/total*100)+'%':'–'),el('span',{class:'sub'},`  ${rs.length} of ${total} tests done`));$('progBar').style.width=(total?rs.length/total*100:0)+'%';
   $('chips').replaceChildren(...Object.keys(ICON).filter(k=>n[k]).map(k=>el('button',{class:'chip','aria-pressed':String(filter==k),title:S.status_help[k],
-    onclick(){filter=filter==k?null:k;progress();table()}},el('span',{class:'s-'+k},ICON[k]),` ${LABEL[k]} ${n[k]}`)))}
+    onclick(){filter=filter==k?null:k;progress();table()}},el('span',{class:'s-'+k},ICON[k]),` ${SHORT[k]} ${n[k]}`)))}
 function table(){
-  const T=S.run.targets,many=T.length>4,t=$('tests');t.className=many?'compact':'';t.replaceChildren(el('tr',{},el('th',{},'ID'),el('th',{},'Test'),...T.map(x=>el('th',{class:'tg'},x))));let g;
+  const T=S.run.targets,many=T.length>4,t=$('tests');t.className=many?'compact':'';t.replaceChildren(el('tr',{},el('th',{},'ID'),el('th',{},'Test'),...T.map(x=>el('th',{class:'tg'},el('span',{},x)))));let g;
   for(const c of S.catalog){if(!S.run.selected.includes(c.id))continue;
     if(filter&&!T.some(x=>S.results[x]?.[c.id]?.status==filter))continue;
     if(c.group!=g)t.append(el('tr',{class:'grp'},el('td',{colSpan:2+T.length},g=c.group)));
     t.append(el('tr',{class:S.current?.id==c.id?'now':''},el('td',{class:'id'},c.id),el('td',{},c.title),...T.map(x=>{
       const r=S.results[x]?.[c.id];
       if(!r){const run=S.current?.id==c.id&&S.current.target==x;return el('td',{class:'s-wait',title:`${x}: ${run?'running':'waiting'}`},many?(run?'▶':'·'):run?'Running':'Waiting')}
-      return el('td',{class:'cell'},el('button',{class:'s-'+r.status,title:`${x}, ${c.id}: ${LABEL[r.status]}`,'aria-label':`${x}, ${c.id}: ${LABEL[r.status]}`,onclick(){sel=[x,c.id];details()}},many?ICON[r.status]:`${ICON[r.status]} ${LABEL[r.status]}`))})))}}
+      return el('td',{class:'cell'},el('button',{class:'s-'+r.status,title:`${x}, ${c.id}: ${LABEL[r.status]}`,'aria-label':`${x}, ${c.id}: ${LABEL[r.status]}`,onclick(){sel=[x,c.id];details();$('detBox').scrollIntoView({block:'nearest'})}},many?ICON[r.status]:`${ICON[r.status]} ${LABEL[r.status]}`))})))}}
 function details(){
   const r=sel&&S.results[sel[0]]?.[sel[1]];if(!r)return;
   const js=v=>el('pre',{},JSON.stringify(v,null,2)),d=$('det');
@@ -212,7 +218,7 @@ $('stop').onclick=async()=>{$('stop').disabled=true;await fetch('/api/stop',{met
 
 function runInfo(){const r=S.run;$('run').textContent=`Run ${r.id}, ${r.status}`;$('stop').hidden=!!r.finished;
   board(S.board);if(r.finished)prompt_(null);
-  $('files').textContent='Full logs: '+`runs/${r.id}/ (events, mqtt, serial, http, containers and telemetry .jsonl, results/, summary.json)`}
+  $('files').textContent=`Full logs: runs/${r.id}/`}
 setInterval(()=>{const r=S.run;if(r.started_t)$('elapsed').textContent=dur((r.finished_t||Date.now()/1000)-r.started_t);
   if($('curT')&&S.current)$('curT').textContent=dur(Math.max(0,Date.now()/1000-S.current.started))},200);
 let ready=false,early=[];
