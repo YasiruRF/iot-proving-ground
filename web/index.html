@@ -11,54 +11,58 @@
  --good:#4cc35c;--bad:#ff7b7b;--warn:#f0b04a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
-header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
-h1{font-size:16px;margin:0}h2{font-size:13px;margin:0 0 10px;color:var(--ink2);font-weight:600}
-#page{display:grid;grid-template-columns:minmax(0,1fr) clamp(340px,29vw,520px);align-items:start}
-main{display:grid;gap:12px;padding:12px 12px 24px 20px;grid-template-columns:repeat(12,minmax(0,1fr))}
-header{position:sticky;top:0;z-index:5;min-height:55px}#side{position:sticky;top:55px;height:calc(100vh - 55px);padding:12px 20px 12px 0}#side section{height:100%;display:flex;flex-direction:column}
-section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0}
-.c2{grid-column:span 2}.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c8{grid-column:span 8}.wide{grid-column:1/-1}.tall{grid-row:span 2}
-@media(max-width:1250px){.c3{grid-column:span 6}.c4,.c5,.c6{grid-column:1/-1}}
-@media(max-width:900px){#page{grid-template-columns:minmax(0,1fr)}main{padding-right:20px}header{position:static}#side{position:static;height:70vh;padding:0 20px 20px}}
-@media(max-width:600px){main{padding:12px}#side{padding:0 12px 12px}.c3.tall{grid-column:span 6}.c3:not(.tall){grid-column:1/-1}}
+header{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;padding:6px 14px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0}h2{font-size:13px;margin:0 0 6px;color:var(--ink2);font-weight:600}
+/* the whole page fits one screen: only the log and the details scroll, inside their own tiles */
+body{height:100vh;display:flex;flex-direction:column;overflow:hidden}
+#page{flex:1;min-height:0;display:grid;gap:10px;padding:10px 14px;grid-template-columns:minmax(0,1fr) clamp(320px,27vw,540px)}
+main{min-height:0;display:grid;gap:10px;grid-template-columns:repeat(3,auto) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
+#side{min-height:0;display:grid;gap:10px;grid-template-rows:minmax(0,1.7fr) minmax(0,1fr)}#side section{display:flex;flex-direction:column;min-height:0}
+#mid{display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;height:0;min-height:100%}#cur{flex:1;min-height:0;display:flex;flex-direction:column}#curBody{flex:1;min-height:0;overflow:auto}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 12px;min-width:0}.wide{grid-column:1/-1}
+@media(max-width:1099px),(max-height:679px){body{height:auto;display:block;overflow:auto}#page{grid-template-columns:minmax(0,1fr)}#side{grid-template-rows:60vh auto}#mid{height:auto}#testBox{height:560px}}
+@media(max-width:800px){main{grid-template-columns:repeat(3,minmax(0,1fr))}#mid{grid-column:1/-1}.dial.tall .face{width:100%;height:auto}#testBox{overflow-x:auto}#tests.mx{min-width:900px}}
 button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
 button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .sub{color:var(--ink2)}.grow{flex:1}
 /* instrument dials: the same dark face in both themes, like a car's */
-.dial{display:flex;flex-direction:column;align-items:center}.dial .nm{align-self:flex-start;margin-bottom:6px}
-.lcds{display:flex;flex-wrap:wrap;gap:12px 18px}.ro{flex:1 1 auto;align-items:flex-start}.ro .nm{margin:0;font-weight:600}.ro .lcd{margin-top:5px}.ro .sub{text-align:left}
-.dial .face{width:100%;max-width:176px;display:block}.dial.tall .face{max-width:270px}
+.dial{display:flex;flex-direction:column;align-items:center}.dial h2{align-self:flex-start;white-space:nowrap}
+.dial .face{display:block;height:clamp(130px,21vh,250px);aspect-ratio:1}
+@media(max-height:840px) and (min-width:1100px){.dial .face{height:16vh}.tall .lcd{margin-top:3px;padding:3px 8px}.tall .lcd svg{height:20px}}
+#vit{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 14px;padding:7px 12px}
+.ro{display:grid;grid-template-columns:auto auto;gap:0 9px;align-items:center;justify-items:start;white-space:nowrap}.ro .nm{font-weight:600;line-height:1.25}.ro .lcd{grid-column:2;grid-row:1/3;margin:0}.ro .sub{margin:0;font-size:12px;line-height:1.25}
 .face .rim{fill:#15171a;stroke:#8b9097;stroke-width:5}.face .tk{stroke:#e9ebee;stroke-width:1.2}.face .mj{stroke-width:2.6}
 .face .red{fill:none;stroke:#e5484d;stroke-width:6}.face text{fill:#e9ebee;font-size:14px;font-weight:600;text-anchor:middle;dominant-baseline:central}
 .face .unit{fill:#a9afb7;font-size:12px;font-weight:500}.face .needle{fill:#ff5a36;transition:transform .6s;transform-origin:100px 100px}.face .cap{fill:#3a3e44;stroke:#8b9097;stroke-width:2}
 .off .needle{opacity:.35}
-.lcd{display:flex;align-items:flex-end;gap:7px;margin-top:8px;padding:7px 11px;border-radius:6px;background:#0b1410;border:2px solid #4a4f56;color:#a6f3c4;font:600 13px/1 var(--mono)}
-.lcd svg{height:22px;display:block}.tall .lcd svg{height:34px}.tall .lcd{font-size:16px}.lcd .on{fill:#a6f3c4}.lcd .gh{fill:#a6f3c4;opacity:.09}
-.dial .sub{margin-top:7px;text-align:center;font-size:13px}
+.lcd{display:flex;align-items:flex-end;gap:6px;margin-top:6px;padding:5px 9px;border-radius:6px;background:#0b1410;border:2px solid #4a4f56;color:#a6f3c4;font:600 12px/1 var(--mono)}
+.lcd svg{height:18px;display:block}.tall .lcd svg{height:clamp(22px,3.4vh,34px)}.tall .lcd{font-size:15px}.lcd .on{fill:#a6f3c4}.lcd .gh{fill:#a6f3c4;opacity:.09}
+.dial.tall .sub{margin-top:4px;font-size:12px}
 @media(prefers-reduced-motion:reduce){.face .needle{transition:none}}
-.bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--accent);width:0}
-#chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border-radius:999px;padding:1px 8px;font-size:13px}.chip[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
-#cur .big{font-size:20px;font-weight:600}#cur ul,.det ul{margin:8px 0 0;padding:0;list-style:none}
-.scroll{overflow:auto;max-height:560px}
-table{border-collapse:collapse;width:100%}th{position:sticky;top:0;background:var(--card);text-align:left;color:var(--ink2);font-weight:600}
-th,td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}td.id{font-family:var(--mono);white-space:nowrap}
-tr.grp td{color:var(--ink2);font-weight:600;padding-top:14px}
-td.cell button{border:0;padding:0;background:none;white-space:nowrap;text-align:left}
-tr.now{background:var(--track)}
+.bar{height:4px;border-radius:2px;background:var(--track);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--accent);width:0}
+#chips{display:flex;flex-wrap:wrap;gap:4px}.chip{border-radius:999px;padding:0 8px;font-size:12px}.chip[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#curBody{font-size:13px}#cur .big{font-size:17px;line-height:1.25;font-weight:600}#cur ul,.det ul{margin:4px 0 0;padding:0;list-style:none}
+.det{flex:1;min-height:0;overflow:auto}
+#testBox{display:flex;flex-direction:column;min-height:0}.th{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}.th h2{margin:0}
+#fit{flex:1;min-height:0;container-type:size;overflow:auto}#hint{font-size:12px;height:18px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#tests button,#tests .w{border:0;padding:0;background:none;border-radius:3px;min-width:0;text-align:center;overflow:hidden}#tests .w{color:var(--ink2)}#tests .dim{opacity:.12}#tests .w.run{background-color:var(--accent)!important;color:#fff;border-radius:3px!important}
+/* matrix: a row per platform, a column per test; rows share the height there is */
+.mx{--r:clamp(12px,calc((100cqh - 62px)/var(--n)),30px);display:grid;grid-template-columns:auto repeat(var(--c),minmax(0,1fr));grid-template-rows:16px 46px;grid-auto-rows:var(--r);font-size:min(14px,calc(var(--r)*.86));line-height:var(--r)}
+#tests.mx .alt{background-color:var(--bg);border-radius:0}.mx .gs{border-left:1px solid var(--ink2)}.mx .gh2{font-size:11px;line-height:16px;color:var(--ink2);font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:3px}
+.mx .id{writing-mode:vertical-rl;transform:rotate(180deg);font:600 11px/1 var(--mono);display:flex;align-items:center;white-space:nowrap;padding-top:3px}.mx .id.gs{border-left:0;border-right:1px solid var(--ink2)}.mx .id.now{color:var(--accent)}
+.mx .tn{font-size:min(13px,calc(var(--r)*.8));padding:0 10px 0 4px;white-space:nowrap;font-weight:600}.mx .tn.now{color:var(--accent)}.mx button{font-weight:700;line-height:inherit}#tests button:hover{background-color:var(--track)}
+/* one platform: a list with test names, in columns */
+.li{height:100cqh;columns:4 200px;column-gap:18px;column-fill:auto;font-size:13px}.li .row1{display:grid;grid-template-columns:18px 62px minmax(0,1fr);height:min(24px,calc((100cqh - 2px)/var(--rows)));align-items:center;break-inside:avoid}.li .row1 span:last-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.li .id{font-family:var(--mono);font-size:12px}
 .s-PASS,.s-SIM_PASS,.ok{color:var(--good)}.s-FAIL,.s-ERROR,.no{color:var(--bad)}.s-BLOCKED,.s-NEEDS_REVIEW{color:var(--warn)}.s-MISSING,.s-wait{color:var(--ink2)}
 .det{overflow-wrap:anywhere}.det pre{font:12px/1.5 var(--mono);white-space:pre-wrap;margin:4px 0 10px}
 .det h3{font-size:13px;margin:12px 0 2px}
-.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.tools input{flex:1;min-width:140px}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.tools>*{padding:2px 6px;font-size:13px}.tools select{max-width:112px}.tools input{flex:1;min-width:60px;width:60px}#files{margin:4px 0 0;font-size:12px}
 #log{flex:1;min-height:0;overflow:auto;font:12px/1.55 var(--mono);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
 #log div{white-space:pre-wrap;overflow-wrap:anywhere}#log .error{color:var(--bad)}#log .warn{color:var(--warn)}#log .debug{color:var(--ink2)}
 a{color:var(--accent)}
-#ui a{display:inline-block;font-weight:600;padding:6px 14px;margin:0 6px 8px 0;border:1px solid var(--accent);border-radius:8px;text-decoration:none}#ui div{overflow-wrap:anywhere}
-.big2{font-size:30px;font-weight:650;line-height:1.15;font-variant-numeric:tabular-nums}
-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 10px;margin:0}dt{color:var(--ink2)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
-.compact th{vertical-align:bottom}.compact th.tg{padding:8px 2px}.tg span{display:inline-block;writing-mode:vertical-rl;transform:rotate(180deg);white-space:nowrap}.compact th.tg{text-align:center}
-.compact td.cell,.compact td.s-wait{text-align:center;padding:5px 2px}.compact td.cell button{width:24px;text-align:center;font-weight:700}
-#strip{margin:12px 20px 0;padding:10px 16px;border:2px solid var(--warn);border-radius:12px;background:var(--card);display:flex;gap:12px;align-items:center;font-weight:600}#strip[hidden]{display:none}
+#ui a{display:inline-block;font-weight:600;padding:3px 12px;margin:0 6px 5px 0;border:1px solid var(--accent);border-radius:8px;text-decoration:none}#sys{display:flex;gap:4px 14px;align-items:baseline}#sys h2{margin:0;flex:none}#ui{font-size:12px;overflow-wrap:anywhere}#ui a{font-size:13px;margin-bottom:3px}
+#strip{margin:10px 14px 0;padding:5px 14px;border:2px solid var(--warn);border-radius:12px;background:var(--card);display:flex;gap:12px;align-items:center;font-weight:600}#strip[hidden]{display:none}
 dialog{width:min(560px,calc(100vw - 32px));border:3px solid var(--warn);border-radius:20px;padding:26px 28px;background:var(--card);color:var(--ink)}
 dialog::backdrop{background:rgb(0 0 0/.6)}dialog h2{font-size:28px;line-height:1.2;color:var(--ink);margin:0 0 6px}dialog p{margin:0 0 16px;font-size:16px}
 #steps{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:8px;font-size:16px}#steps li{display:flex;gap:10px;color:var(--ink2)}#steps li.on{color:var(--ink);font-weight:650}
@@ -66,7 +70,7 @@ dialog::backdrop{background:rgb(0 0 0/.6)}dialog h2{font-size:28px;line-height:1
 #left{font:650 44px/1 var(--mono);font-variant-numeric:tabular-nums}#alert .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}#alert .row button{padding:8px 16px}
 </style>
 <header>
-  <h1>E2E suite</h1><span id="run" class="sub"></span><span id="conn" role="status"></span><span class="grow"></span>
+  <h1>E2E suite</h1><span id="run" class="sub"></span><span id="boards" class="sub"></span><span id="conn" role="status"></span><span class="grow"></span>
   <span id="elapsed" class="sub"></span><button id="try">Test the alert</button><button id="stop">Stop after this test</button>
 </header>
 <div id="strip" hidden><span id="stripT"></span><span class="grow"></span><button id="reopen">Show steps</button></div>
@@ -76,16 +80,14 @@ dialog::backdrop{background:rgb(0 0 0/.6)}dialog h2{font-size:28px;line-height:1
 </dialog>
 <div id="page">
 <main>
-  <section class="dial c3 tall" id="g-ecpu"></section>
-  <section class="dial c3 tall" id="g-heap"></section>
-  <section id="cur" class="c6"><h2>Current test</h2><div id="curBody"></div></section>
-  <section class="c3"><h2>Progress</h2><div id="prog"></div><div class="bar"><i id="progBar"></i></div><div id="chips"></div></section>
-  <section class="c3"><h2>System under test</h2><div id="ui"></div></section>
-  <section class="c5"><h2>This PC</h2><div class="lcds"><div class="dial ro" id="g-cpu"></div><div class="dial ro" id="g-ram"></div><div class="dial ro" id="g-gpu"></div></div></section>
-  <section class="c4"><h2>Used by the system under test</h2><div class="lcds"><div class="dial ro" id="g-tc"></div><div class="dial ro" id="g-tm"></div></div></section>
-  <section class="c3"><h2>ESP32 board</h2><dl id="boards"></dl></section>
-  <section class="wide"><h2>Tests</h2><div class="scroll"><table id="tests"></table></div></section>
-  <section class="wide" id="detBox"><h2>Result details</h2><div class="det scroll" id="det"><span class="sub">Select a result in the test table.</span></div></section>
+  <section class="dial tall" id="g-e0"></section>
+  <section class="dial tall" id="g-e1"></section>
+  <section class="dial tall" id="g-heap"></section>
+  <div id="mid"><section id="cur"><h2>Current test</h2><div id="curBody"></div></section>
+    <section id="sys"><h2>System under test</h2><div id="ui"></div></section></div>
+  <section class="wide" id="vit"><div class="ro" id="g-cpu"></div><div class="ro" id="g-ram"></div><div class="ro" id="g-gpu"></div><div class="ro" id="g-tc"></div><div class="ro" id="g-tm"></div></section>
+  <section class="wide" id="testBox"><div class="th"><h2>Tests</h2><div id="prog"></div><span class="grow"></span><div id="chips"></div></div><div class="bar"><i id="progBar"></i></div>
+    <div id="fit"><div id="tests"></div></div><div id="hint" class="sub"></div></section>
 </main>
 <aside id="side">
   <section><h2>Live log</h2>
@@ -94,6 +96,7 @@ dialog::backdrop{background:rgb(0 0 0/.6)}dialog h2{font-size:28px;line-height:1
       <input id="q" placeholder="Filter text or test ID" aria-label="Filter log"><button id="pause">Pause</button></div>
     <div id="log" tabindex="0" aria-label="Log lines"></div>
     <p class="sub" id="files"></p></section>
+  <section><h2>Result details</h2><div class="det" id="det" tabindex="0"><span class="sub">Select a result in the test table.</span></div></section>
 </aside>
 </div>
 <script>
@@ -129,23 +132,24 @@ const PCT={max:100,parts:5,unit:'%',tu:'%',red:[85,100]},fit=v=>[1,2,4,8,16,32,6
 function tele(t){
   const pk=(k,v)=>peak[k]=Math.max(peak[k]??0,v??0),r=v=>String(Math.round(v)),two=v=>v.toFixed(v<10?2:1);
   const g=t?.gpu;
-  gauge('cpu',{...PCT,name:'CPU',v:t?.cpu_pct,text:t&&r(t.cpu_pct),sub:t?`Peak ${r(pk('c',t.cpu_pct))}%`+(t.cpu_temp_c?`, ${r(t.cpu_temp_c)} °C`:''):'No live data'});
-  gauge('ram',{...PCT,name:'RAM',v:t?.ram_pct,text:t&&r(t.ram_pct),sub:t?`${(t.ram_used_mb/1024).toFixed(1)} of ${(t.ram_total_mb/1024).toFixed(1)} GB`:'No live data'});
-  gauge('gpu',{...PCT,name:'GPU',v:g?.util_pct,text:g?.util_pct!=null&&r(g.util_pct),sub:g?`${g.mem_used_mb} of ${g.mem_total_mb} MB, ${g.temp_c} °C`:'Not available'});
+  gauge('cpu',{...PCT,name:'PC CPU',v:t?.cpu_pct,text:t&&r(t.cpu_pct),sub:t?`Peak ${r(pk('c',t.cpu_pct))}%`+(t.cpu_temp_c?`, ${r(t.cpu_temp_c)} °C`:''):'No live data'});
+  gauge('ram',{...PCT,name:'PC RAM',v:t?.ram_pct,text:t&&r(t.ram_pct),sub:t?`${(t.ram_used_mb/1024).toFixed(1)} of ${(t.ram_total_mb/1024).toFixed(1)} GB`:'No live data'});
+  gauge('gpu',{...PCT,name:'PC GPU',v:g?.util_pct,text:g?.util_pct!=null&&r(g.util_pct),sub:g?`${g.mem_used_mb} MB, ${g.temp_c} °C`:'Not available'});
   let c=0,m=0,n=0;for(const k in t?.containers||{}){const x=t.containers[k];if(x.running){n++;c+=(x.cpu_pct||0)/100;m+=(x.mem_mb||0)/1024}}
   if(S.ui?.name!=peak.who){peak.who=S.ui?.name;peak.t=peak.m=0}
-  gauge('tc',{name:'CPU',v:n?c:null,max:fit(pk('t',c)),parts:4,unit:'cores',text:two(c),tu:'cores',sub:n?`Peak ${two(peak.t)} of ${t.cpu_cores_pct.length} cores`:'Not running'});
-  gauge('tm',{name:'RAM',v:n?m:null,max:fit(pk('m',m)),parts:4,unit:'GB',text:two(m),tu:'GB',sub:n?`Peak ${two(peak.m)} GB`:'Not running'});
+  gauge('tc',{name:'Platform CPU',v:n?c:null,max:fit(pk('t',c)),parts:4,unit:'cores',text:two(c),tu:'cores',sub:n?`Peak ${two(peak.t)}`:'Not running'});
+  gauge('tm',{name:'Platform RAM',v:n?m:null,max:fit(pk('m',m)),parts:4,unit:'GB',text:two(m),tu:'GB',sub:n?`Peak ${two(peak.m)} GB`:'Not running'});
   board(S.board)}
-function board(b){S.board=b;const on=b&&!S.run.finished,why=S.no_board||'Not connected',c=on?(b.cpu0+b.cpu1)/2:null;
-  gauge('ecpu',{...PCT,name:'ESP32 CPU',v:c,text:on&&String(Math.round(c)),sub:on?`Core 0 ${b.cpu0}%, core 1 ${b.cpu1}%`:why});
+function board(b){S.board=b;const on=b&&!S.run.finished,why=S.no_board||'Not connected';
+  [0,1].forEach(i=>{const v=on?b['cpu'+i]:null,k='e'+i;if(on)peak[k]=Math.max(peak[k]??0,v);
+    gauge(k,{...PCT,name:`ESP32 core ${i}`,v,text:on&&String(Math.round(v)),sub:on?`Peak ${Math.round(peak[k])}%`:why})});
   gauge('heap',{name:'ESP32 free RAM',v:on?b.heap/1024:null,max:240,parts:4,unit:'KB',tu:'KB',red:[0,20],text:on&&(b.heap/1024).toFixed(0),sub:on?`Largest block ${(b.largest/1024).toFixed(0)} KB`:why});
-  const h=S.run.host?.board,w=on&&b.rssi,rows=[['Chip',h?h.chip:'None found'],['Port',h?h.port.split('/').pop():'–'],['Wi-Fi',w?`${w} dBm, ${w>-60?'strong':w>-72?'fair':'weak'}`:'–'],['In use',S.run.finished?'Run ended':S.no_board?'No':h?'Yes':'No']];
-  $('boards').replaceChildren(...rows.flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)]))}
+  const h=S.run.host?.board,w=on&&b.rssi;
+  $('boards').textContent=h?`${h.chip} on ${h.port.split('/').pop()}`+(w?`, Wi-Fi ${w} dBm (${w>-60?'strong':w>-72?'fair':'weak'})`:''):'No ESP32 found'}
 function ui(u){S.ui=u;const e=$('ui');e.replaceChildren();if(!u)return e.append(el('span',{class:'sub'},S.run.finished?'The run has ended.':'Starting, the link appears here.'));
   const data=()=>el('a',{href:'/data',target:'_blank'},'Live data');
   if(!u.url)return e.append(data(),el('div',{class:'sub'},`${u.name} has no web page of its own, so this shows its messages.`));
-  e.append(el('a',{href:u.url,target:'_blank',rel:'noopener'},`Open ${u.name}`),data(),...[u.login&&`Login: ${u.login}`,u.where].filter(Boolean).map(t=>el('div',{class:'sub'},t)))}
+  e.append(el('a',{href:u.url,target:'_blank',rel:'noopener'},`Open ${u.name}`),data(),el('span',{class:'sub'},[u.login&&`Login: ${u.login}`,u.where].filter(Boolean).join('. ')))}
 
 // "please do something" alert: pop-up, sound, desktop notification and a flashing tab title
 const STEPS=['Unplug the ESP32 from USB','Wait while the server notices','Plug the ESP32 back in'];
@@ -173,22 +177,29 @@ function checks(list){return el('ul',{},...list.map(c=>el('li',{},el('span',{cla
 function current(){
   const c=S.current,b=$('curBody');b.replaceChildren();
   if(!c){b.append(el('span',{class:'sub'},S.run.finished?`Run ${S.run.status}.`:'Starting the target…'));return}
-  b.append(...[el('div',{class:'big'},`${c.id}: ${c.title}`),el('div',{class:'sub'},`${c.target} · ${c.group} · `,el('span',{id:'curT'})),el('div',{},'Must show: '+c.criteria),c.stage?el('p',{},el('b',{},c.stage)):null,checks(c.checks||[])].filter(x=>x))}
+  b.append(...[el('div',{class:'big'},`${c.id}: ${c.title}`),el('div',{class:'sub'},`${c.target} · ${c.group} · `,el('span',{id:'curT'})),el('div',{},'Must show: '+c.criteria),c.stage?el('p',{},el('b',{},c.stage)):null,checks(c.checks||[])].filter(x=>x));b.scrollTop=b.scrollHeight*(c.checks?.length>2)}
 function all(){return Object.values(S.results).flatMap(r=>Object.values(r))}
 function progress(){
   const total=S.run.targets.length*S.run.selected.length,rs=all(),n={};rs.forEach(r=>n[r.status]=(n[r.status]||0)+1);
-  $('prog').replaceChildren(el('span',{class:'big2'},total?Math.floor(rs.length/total*100)+'%':'–'),el('span',{class:'sub'},`  ${rs.length} of ${total} tests done`));$('progBar').style.width=(total?rs.length/total*100:0)+'%';
+  $('prog').replaceChildren(el('b',{},total?Math.floor(rs.length/total*100)+'%':'–'),el('span',{class:'sub'},`  ${rs.length} of ${total} done`));$('progBar').style.width=(total?rs.length/total*100:0)+'%';
   $('chips').replaceChildren(...Object.keys(ICON).filter(k=>n[k]).map(k=>el('button',{class:'chip','aria-pressed':String(filter==k),title:S.status_help[k],
     onclick(){filter=filter==k?null:k;progress();table()}},el('span',{class:'s-'+k},ICON[k]),` ${SHORT[k]} ${n[k]}`)))}
+const HINT='Point at a mark to see its test. Click it for the details.';
 function table(){
-  const T=S.run.targets,many=T.length>4,t=$('tests');t.className=many?'compact':'';t.replaceChildren(el('tr',{},el('th',{},'ID'),el('th',{},'Test'),...T.map(x=>el('th',{class:'tg'},el('span',{},x)))));let g;
-  for(const c of S.catalog){if(!S.run.selected.includes(c.id))continue;
-    if(filter&&!T.some(x=>S.results[x]?.[c.id]?.status==filter))continue;
-    if(c.group!=g)t.append(el('tr',{class:'grp'},el('td',{colSpan:2+T.length},g=c.group)));
-    t.append(el('tr',{class:S.current?.id==c.id?'now':''},el('td',{class:'id'},c.id),el('td',{},c.title),...T.map(x=>{
-      const r=S.results[x]?.[c.id];
-      if(!r){const run=S.current?.id==c.id&&S.current.target==x;return el('td',{class:'s-wait',title:`${x}: ${run?'running':'waiting'}`},many?(run?'▶':'·'):run?'Running':'Waiting')}
-      return el('td',{class:'cell'},el('button',{class:'s-'+r.status,title:`${x}, ${c.id}: ${LABEL[r.status]}`,'aria-label':`${x}, ${c.id}: ${LABEL[r.status]}`,onclick(){sel=[x,c.id];details();$('detBox').scrollIntoView({block:'nearest'})}},many?ICON[r.status]:`${ICON[r.status]} ${LABEL[r.status]}`))})))}}
+  const T=S.run.targets,C=S.catalog.filter(c=>S.run.selected.includes(c.id)),t=$('tests'),one=T.length==1,cur=S.current,first=(c,i)=>!i||C[i-1].group!=c.group;
+  const mark=(x,c,k='')=>{const r=S.results[x]?.[c.id],run=!r&&cur?.id==c.id&&cur.target==x,say=`${x}, ${c.id} ${c.title}: ${r?LABEL[r.status]:run?'Running':'Waiting'}`,dim=filter&&r?.status!=filter?' dim':'';
+    const e=r?el('button',{class:`s-${r.status}${k}${dim}`,title:say,'aria-label':say,onclick(){sel=[x,c.id];details()}},ICON[r.status]):el('span',{class:'w'+k+dim+(run?' run':''),title:say},run?'▶':'·');
+    e.onmouseenter=e.onfocus=()=>$('hint').textContent=say;return e};
+  t.onmouseleave=()=>$('hint').textContent=HINT;if(!$('hint').textContent)$('hint').textContent=HINT;
+  t.className=one?'li':'mx';
+  if(one){t.style.setProperty('--rows',Math.ceil(C.length/Math.max(1,Math.min(4,Math.floor((t.clientWidth+18)/218)))));
+    return t.replaceChildren(...C.map(c=>el('div',{class:'row1'},mark(T[0],c),el('span',{class:'id'},c.id),el('span',{title:c.title},c.title))))}
+  t.style.setProperty('--n',T.length);t.style.setProperty('--c',C.length);
+  const groups=[];C.forEach((c,i)=>first(c,i)?groups.push([c.group,1]):groups.at(-1)[1]++);
+  t.replaceChildren(el('div',{class:'gh2'}),...groups.map(([g,n])=>{const e=el('div',{class:'gh2 gs',title:g},g);e.style.gridColumn='span '+n;return e}),
+    el('div',{class:'id'}),...C.map((c,i)=>el('div',{class:'id'+(first(c,i)?' gs':'')+(cur?.id==c.id?' now':''),title:`${c.id} ${c.title}`},c.id)),
+    ...T.flatMap((x,j)=>[el('div',{class:'tn'+(j%2?'':' alt')+(cur?.target==x?' now':'')},x),...C.map((c,i)=>mark(x,c,(first(c,i)?' gs':'')+(j%2?'':' alt')))]))}
+addEventListener('resize',()=>table());
 function details(){
   const r=sel&&S.results[sel[0]]?.[sel[1]];if(!r)return;
   const js=v=>el('pre',{},JSON.stringify(v,null,2)),d=$('det');
