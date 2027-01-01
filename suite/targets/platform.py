@@ -270,6 +270,10 @@ class Platform(Broker):
     def board_extra(self, name):
         return {}
 
+    def reading_keys(self, name):
+        """Fields to read back; the real board's readings are recognised by all of theirs."""
+        return ("seq", "temp", "ts_ms") + (("hum", "vib", "batt", "heap_free", "boot", "stage") if name.endswith("-esp32") else ())
+
     def wrong_login(self, name):
         return {"mqtt_password": "wrong"}
 

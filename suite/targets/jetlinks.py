@@ -82,8 +82,8 @@ class Target(Platform):
 
         def prop(i, kind):
             return {"id": i, "name": i, "valueType": {"type": kind}, "expands": {"source": "device", "type": ["read", "write", "report"]}}
-        num = {"seq": "long", "ts_ms": "long", "interval_ms": "long", "heap_free": "long", "heap_largest": "long"}
-        props = [prop(k, num.get(k, "double")) for k in ("seq", "ts_ms", "temp", "hum", "vib", "batt", "rssi", "heap_free", "heap_largest", "interval_ms")]
+        num = {"stage": "long", "seq": "long", "ts_ms": "long", "interval_ms": "long", "heap_free": "long", "heap_largest": "long"}
+        props = [prop(k, num.get(k, "double")) for k in ("seq", "ts_ms", "temp", "hum", "vib", "batt", "rssi", "heap_free", "heap_largest", "interval_ms", "stage")]
         props += [prop(k, "string") for k in ("id", "led", "ota", "sha256")] + [prop("ack", "object")] + [prop(k, "string") for k in self.ATTRS]
         meta = json.dumps({"properties": props, "functions": [], "events": [], "tags": []})
         for p, parent in ((P, "device"), (P + "gw", "gateway"), (P + "child", "childrenDevice")):
@@ -156,9 +156,10 @@ class Target(Platform):
 
     def history(self, name, since=0):
         rows = {}
-        for prop in ("seq", "temp", "ts_ms"):
+        for prop in self.reading_keys(name):
             for p in self._points(name, prop, since):
-                rows.setdefault(p["timestamp"], {})[prop] = p["value"]
+                # "boot" is also among the board's facts, which are kept as text
+                rows.setdefault(p["timestamp"], {})[prop] = int(p["value"]) if prop == "boot" else p["value"]
         return [{"_t": t / 1000, **r} for t, r in sorted(rows.items()) if "seq" in r]
 
     def get_acks(self, name):

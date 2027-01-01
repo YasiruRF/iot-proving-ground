@@ -15,7 +15,7 @@ FRICTION = {
     "thingspanel": ["Its installer has to run twice: the first pass fails because tables appear only after the backend has started",
                     "Commands reach only devices on its broker's list; refreshing that list restarts the broker",
                     "Its add-on manager needs control of Docker, which amounts to full control of the computer; left out here",
-                    "A rule's 'targets' are not the devices that trigger it; those belong in 'trigger_scope', otherwise it fires for every device",
+                    "A rule's 'targets' are not the devices that trigger it; those belong in the condition group's 'trigger_scope'. Without it the rule fires for every device; put at the top of the rule it is accepted but the rule never fires",
                     "Error messages come in Chinese"],
     "openremote": ["Changing a device account drops that user's connections a few seconds later",
                    "Readings sent without a time replace each other when they arrive in the same millisecond"],

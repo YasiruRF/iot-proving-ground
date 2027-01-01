@@ -181,9 +181,12 @@ class Target(Platform):
 
     def history(self, name, since=0):
         rows = {}
-        for key in ("seq", "temp", "ts_ms"):
+        for key in self.reading_keys(name):
             for t, v in self._points(name, key, since):
-                rows.setdefault(t, {})[key] = int(v) if key != "temp" else v
+                try:
+                    rows.setdefault(t, {})[key] = float(v) if key in ("temp", "hum", "vib", "batt") else int(v)
+                except (TypeError, ValueError):  # it stores rubbish as text
+                    rows.setdefault(t, {})[key] = v if key != "seq" else -1
         return [{"_t": t / 1000, **r} for t, r in sorted(rows.items()) if "seq" in r]
 
     def get_acks(self, name):
@@ -269,13 +272,15 @@ class Target(Platform):
 
     def rule_device(self, ctx, suffix="dev", bad=False):
         name = self.device(ctx, suffix)[0]
-        cond = lambda op, key="temp": {"groups": [{"id": "g1", "conditions": [{"source": "self", "signal": "telemetry", "key": key,
+        # the scope must sit in the condition group: at the top of the rule it is accepted, but the rule then never fires
+        one = {"device_ids": [self.devs[name]["id"]]}
+        cond = lambda op, key="temp": {"groups": [{"id": "g1", "trigger_scope": one, "conditions": [{
+            "source": "device", "device_id": self.devs[name]["id"], "signal": "telemetry", "key": key,
                                                                                "operator": op, "value": str(self.LIMIT)}]}]}
         policy = self._rule("policy " + name, {"kind": "alarm_policy", "alarm": {"key": "hot-" + name, "level": "H", "dimension": "temp", "sources": ["event"],
                                                                                  "allowed_sources": ["automation"]}})
         rule = {"kind": "automation", "trigger": cond(">"), "recovery": cond("<="), "freshness": {"max_age": "5m", "max_gap": "5m"},
-                "trigger_scope": {"device_ids": [self.devs[name]["id"]]},
-                "targets": {"device_ids": [self.devs[name]["id"]]}, "steps": [{"kind": "alarm", "device_ref": "self", "alarm_policy_id": policy}]}
+                "targets": one, "steps": [{"kind": "alarm", "device_ref": "self", "alarm_policy_id": policy}]}
         if bad:
             ctx.evid("the broken rule was answered with", self._rule("broken " + name, {**rule, "trigger": cond("nonsense")}, must=False))
         self._rule("hot " + name, rule)

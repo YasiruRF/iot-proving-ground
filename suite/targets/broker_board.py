@@ -190,7 +190,7 @@ class BoardTests:
     def b_A2(self, ctx):
         name, _, _ = self.join(ctx)
         late = self.observer(ctx, f"devices/{name}/attributes")
-        late.wait(lambda: late.msgs, 5)
+        late.wait(lambda: late.msgs and body(late.msgs[0]).get("fw_version"), 8)
         got = body(late.msgs[0]) if late.msgs else {}
         ctx.check("firmware version readable later", got.get("fw_version") == self.board.hello["fw"],
                   self.board.hello["fw"], got.get("fw_version"))
