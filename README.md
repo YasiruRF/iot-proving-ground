@@ -26,6 +26,7 @@ More ways to run it:
 ```sh
 ./run.sh --targets mosquitto,thingsboard   # only these
 ./run.sh --only M1,C1,B3                   # only these tests
+./run.sh --cleanup                         # wipe suite containers, volumes, images and caches when done (keeps results)
 ./run.sh --resume latest                   # carry on a stopped run
 ./run.sh --view latest                     # look at finished results again
 ```

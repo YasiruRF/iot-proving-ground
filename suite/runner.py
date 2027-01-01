@@ -59,8 +59,45 @@ def parse():
     p.add_argument("--no-open", action="store_true", help="do not open a browser")
     p.add_argument("--no-board", action="store_true", help="use no real device; simulate it where possible")
     p.add_argument("--quick", action="store_true", help="short smoke run: 5 s stages, no power-cut wait")
+    p.add_argument("--cleanup", action="store_true", help="wipe suite containers, volumes, networks, target images, runtime files and build caches after the run (keeps results/)")
     p.add_argument("--exit", action="store_true", help="quit when done instead of keeping the dashboard up")
     return p.parse_args()
+
+
+def _docker_lines(*args):
+    r = subprocess.run(["docker", *args], capture_output=True, text=True)
+    return [line.strip() for line in r.stdout.splitlines() if line.strip()] if r.returncode == 0 else []
+
+
+def cleanup_leftovers(rec, run_dir, target_info):
+    """Remove only suite-created leftovers after a run; never touch results/ or unrelated Docker images."""
+    images = set()
+    for info in (target_info or {}).values():
+        img = (info or {}).get("image") or ""
+        if img:
+            images.add(img.split()[0])
+    cids = _docker_lines("ps", "-aq", "--filter", "label=e2e-suite=1")
+    for cid in cids:
+        images.update(_docker_lines("inspect", "-f", "{{.Config.Image}}", cid))
+    for repo_tag in _docker_lines("images", "--format", "{{.Repository}}:{{.Tag}}"):
+        if repo_tag.startswith("e2e-"):
+            images.add(repo_tag)
+    if cids:
+        subprocess.run(["docker", "rm", "-fv", *cids], capture_output=True)
+    for vol in _docker_lines("volume", "ls", "-q", "--filter", "label=e2e-suite=1"):
+        subprocess.run(["docker", "volume", "rm", "-f", vol], capture_output=True)
+    for net in _docker_lines("network", "ls", "-q", "--filter", "label=e2e-suite=1"):
+        subprocess.run(["docker", "network", "rm", net], capture_output=True)
+    for img in sorted(images):
+        subprocess.run(["docker", "rmi", img], capture_output=True)
+    removed_dirs = []
+    cache_root = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+    for p in ((Path(run_dir) / "runtime") if run_dir else None,
+              cache_root / "iot-proving-ground", cache_root / "e2e-suite"):
+        if p and p.exists():
+            shutil.rmtree(p, ignore_errors=True)
+            removed_dirs.append(str(p))
+    rec.log(f"cleanup done: {len(cids)} containers, {len(images)} suite images removed; wiped {', '.join(removed_dirs) or 'no temp dirs'}")
 
 
 def find_run(name):
@@ -356,10 +393,13 @@ def main():
             target.down()
         if board:
             board.close()
-        tel.close()
+        if tel:
+            tel.close()
         rec.scope = {"target": None, "test": None}
         set_run(rec, finished=now(), finished_t=time.time(), status=status)
         write_summary(rec)
+    if a.cleanup:
+        cleanup_leftovers(rec, d, rec.state.get("target_info"))
     counts = Counter(r["status"] for rs in rec.state["results"].values() for r in rs.values())
     rec.log(f"run {status}: " + ", ".join(f"{v} {k}" for k, v in counts.items()))
     print(f"\nSummary: {d / 'summary.json'}")

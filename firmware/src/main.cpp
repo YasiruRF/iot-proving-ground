@@ -627,11 +627,11 @@ static void onLine(const String &line) {
     int id = cJSON_IsString(p) ? esp_mqtt_client_publish(mqtt, cfg.tele, p->valuestring, strlen(p->valuestring), 1, 0) : -1;
     emit("{\"ev\":\"raw_sent\",\"mid\":%d}", id);
   } else if (!strcmp(c, "info")) {
-    emit("{\"ev\":\"info\",\"firmware_bytes\":%u,\"heap_at_boot\":%u,\"heap_free\":%u,\"largest_block\":%u,"
+    emit("{\"ev\":\"info\",\"firmware_bytes\":%u,\"heap_at_boot\":%u,\"heap_free\":%u,\"heap_total\":%u,\"largest_block\":%u,"
          "\"heap_min_ever\":%u,\"stack_left_net\":%u,\"stack_left_main\":%u,\"rssi\":%d,\"cpu_mhz\":%u,\"idf\":\"%s\"}",
-         ESP.getSketchSize(), heapAtBoot, freeHeap(), bigBlock(), heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT),
-         uxTaskGetStackHighWaterMark(netHandle), uxTaskGetStackHighWaterMark(nullptr), WiFi.RSSI(),
-         getCpuFrequencyMhz(), esp_get_idf_version());
+         ESP.getSketchSize(), heapAtBoot, freeHeap(), heap_caps_get_total_size(MALLOC_CAP_8BIT), bigBlock(),
+         heap_caps_get_minimum_free_size(MALLOC_CAP_8BIT), uxTaskGetStackHighWaterMark(netHandle),
+         uxTaskGetStackHighWaterMark(nullptr), WiFi.RSSI(), getCpuFrequencyMhz(), esp_get_idf_version());
   }
   cJSON_Delete(j);
 }
@@ -718,10 +718,10 @@ void loop() {
       t0[c] += t;
       b0[c] = busy[c];
     }
-    emit("{\"ev\":\"stats\",\"up_ms\":%lu,\"heap\":%u,\"largest\":%u,%s,\"rssi\":%d,"
+    emit("{\"ev\":\"stats\",\"up_ms\":%lu,\"heap\":%u,\"heap_total\":%u,\"largest\":%u,%s,\"rssi\":%d,"
          "\"mqtt\":%s,\"stage\":%d,\"seq\":%u,\"acked\":%u,\"waiting\":%u}",
-         millis(), freeHeap(), bigBlock(), cpuJson(cpu), wifiUp ? WiFi.RSSI() : 0, up ? "true" : "false", st.n,
-         rtcSeq, acked, head - tail);
+         millis(), freeHeap(), heap_caps_get_total_size(MALLOC_CAP_8BIT), bigBlock(), cpuJson(cpu),
+         wifiUp ? WiFi.RSSI() : 0, up ? "true" : "false", st.n, rtcSeq, acked, head - tail);
   }
   delay(st.n ? 50 : 10);
 }

@@ -57,7 +57,7 @@ latest number, so the suite notices a lost line and asks for it with `resend`.
 | `mqtt_error` | Any other connection problem |
 | `interval` | `ms`, after the interval was changed over MQTT |
 | `time_set`, `forgotten` | As above |
-| `stats` | Once a second: `up_ms`, `mqtt`. Shown on the dashboard if present: `cpu0`, `cpu1`, `heap`, `largest` (bytes), `rssi` |
+| `stats` | Once a second: `up_ms`, `mqtt`. Shown on the dashboard if present: `cpu0`, `cpu1`, `heap`, `heap_total`, `largest` (bytes), `rssi` |
 
 ## What to publish
 

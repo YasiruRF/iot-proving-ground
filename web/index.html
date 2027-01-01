@@ -144,8 +144,11 @@ function board(b){S.board=b;const h=S.run.host?.board,on=b&&!S.run.finished,why=
   $('g-e1').hidden=!!one;
   [0,1].forEach(i=>{const v=on?b['cpu'+i]??null:null,k='e'+i;if(v!=null)peak[k]=Math.max(peak[k]??0,v);
     gauge(k,{...PCT,name:one?who+' CPU':`${who} core ${i}`,v,text:v!=null&&String(Math.round(v)),sub:v!=null?`Peak ${Math.round(peak[k])}%`:on?'Not reported':why})});
-  const m=on&&b.heap!=null?b.heap/1024:null,max=[240,400,800,4000,16000].find(x=>x>=Math.max(m||0,peak.heap||0))||64000;if(m)peak.heap=Math.max(peak.heap||0,m);
-  gauge('heap',{name:who+' free RAM',v:m,max,parts:4,unit:'KB',tu:'KB',red:[0,20],text:m!=null&&m.toFixed(0),sub:m!=null?(b.largest?`Largest block ${(b.largest/1024).toFixed(0)} KB`:''):on?'Not reported':why});
+  const m=on&&b.heap!=null?b.heap/1024:null,tot=on&&b.heap_total>0?b.heap_total/1024:null;
+  if(tot!=null){const pct=Math.max(0,Math.min(100,(tot-m)/tot*100));if(m!=null)peak.ram=Math.max(peak.ram??0,pct);
+    gauge('heap',{...PCT,name:who+' RAM used',v:pct,text:String(Math.round(pct)),sub:`Free ${m.toFixed(0)} KB`+(b.largest?` · Largest ${(b.largest/1024).toFixed(0)} KB`:'')})}
+  else{const max=[240,400,800,4000,16000].find(x=>x>=Math.max(m||0,peak.heap||0))||64000;if(m)peak.heap=Math.max(peak.heap||0,m);
+    gauge('heap',{name:who+' free RAM',v:m,max,parts:4,unit:'KB',tu:'KB',red:[0,20],text:m!=null&&m.toFixed(0),sub:m!=null?(b.largest?`Largest block ${(b.largest/1024).toFixed(0)} KB`:''):on?'Not reported':why})}
   const w=on&&b.rssi;
   $('boards').textContent=h?`${h.chip} on ${h.port.split('/').pop()}`+(w?`, Wi-Fi ${w} dBm (${w>-60?'strong':w>-72?'fair':'weak'})`:''):'No board found'}
 function ui(u){S.ui=u;const e=$('ui');e.replaceChildren();if(!u)return e.append(el('span',{class:'sub'},S.run.finished?'The run has ended.':'Starting, the link appears here.'));

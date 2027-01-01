@@ -271,6 +271,38 @@ class AuditFixes(unittest.TestCase):
         self.assertTrue(cli.spec_violations)
         self.assertIn("268435456", cli.spec_violations[0])
 
+    def test_cleanup_leftovers_only_removes_suite_resources(self):
+        with tempfile.TemporaryDirectory() as d:
+            run_dir = Path(d) / "run"
+            runtime = run_dir / "runtime"
+            results = run_dir / "results"
+            cache = Path(d) / "cache"
+            (runtime / "mosquitto").mkdir(parents=True)
+            results.mkdir(parents=True)
+            (results / "M1.json").write_text("{}")
+            (cache / "iot-proving-ground").mkdir(parents=True)
+            (cache / "e2e-suite").mkdir(parents=True)
+            calls = []
+            def fake_run(cmd, **kw):
+                calls.append(cmd)
+                if cmd[:3] == ["docker", "images", "--format"]:
+                    return types.SimpleNamespace(returncode=0, stdout="e2e-mosquitto-netem:latest\nunrelated/app:1.0\n")
+                if cmd[:4] == ["docker", "ps", "-aq", "--filter"]:
+                    return types.SimpleNamespace(returncode=0, stdout="abc123\n")
+                if cmd[:3] == ["docker", "inspect", "-f"]:
+                    return types.SimpleNamespace(returncode=0, stdout="eclipse-mosquitto:2\n")
+                return types.SimpleNamespace(returncode=0, stdout="")
+            with mock.patch.object(runner.subprocess, "run", side_effect=fake_run), \
+                 mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(cache)}):
+                runner.cleanup_leftovers(Rec(), run_dir, {"thingsboard": {"image": "thingsboard/tb-node:4.3.1.9 sha256:abc"}})
+            self.assertFalse(runtime.exists())
+            self.assertFalse((cache / "iot-proving-ground").exists())
+            self.assertFalse((cache / "e2e-suite").exists())
+            self.assertTrue((results / "M1.json").exists())
+            rmis = [c[-1] for c in calls if c[:2] == ["docker", "rmi"]]
+            self.assertEqual(sorted(rmis), ["e2e-mosquitto-netem:latest", "eclipse-mosquitto:2", "thingsboard/tb-node:4.3.1.9"])
+            self.assertNotIn("unrelated/app:1.0", rmis)
+
 
 if __name__ == "__main__":
     unittest.main()
