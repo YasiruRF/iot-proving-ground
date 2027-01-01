@@ -1,0 +1,10 @@
+# Changes to ThingsPanel's own compose file
+services:
+  notification-manager: !reset null   # its add-on installer wants control of Docker itself: left out
+  notification-gateway: !reset null
+  broker-owner: {group_add: ["${E2E_GID}"], labels: [e2e-suite=1]}  # so it can read its secrets, which stay private
+  mosquitto: {group_add: ["${E2E_GID}"], labels: [e2e-suite=1]}
+  notification-smtp: {user: "${E2E_UID}:${E2E_GID}"}
+  notification-unipush: {user: "${E2E_UID}:${E2E_GID}"}
+  notification-webhook: {user: "${E2E_UID}:${E2E_GID}"}
+  backend: {labels: [e2e-suite=1]}

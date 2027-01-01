@@ -64,13 +64,13 @@ class Target(Platform):
         self._tok[who] = (self.http("POST", self.base + "/api/auth/login", {"username": user, "password": pw})[1]["token"],
                           time.time())
 
-    def api(self, method, path, body=None, who="a", must=True, full=False, headers=None):
+    def api(self, method, path, body=None, who="a", must=True, full=False, headers=None, timeout=30):
         h = {"Accept": "*/*", **(headers or {})}  # the activation link comes as plain text
         if who:
             if time.time() - self._tok[who][1] > 3600:
                 self._login(who, *self.tenants[who])
             h["X-Authorization"] = f"Bearer {self._tok[who][0]}"
-        code, out = self.http(method, self.base + path, body, h, must=must)
+        code, out = self.http(method, self.base + path, body, h, timeout, must)
         return (code, out) if full else out
 
     # ---------- devices ----------
@@ -169,9 +169,14 @@ class Target(Platform):
             try:
                 while True:
                     d = json.loads(ws.recv()).get("data") or {}
-                    row = {k: float(v[0][1]) for k, v in d.items() if str(v[0][1]).replace(".", "", 1).lstrip("-").isdigit()}
-                    if "seq" in row:
-                        feed.add({k: int(v) if v == int(v) else v for k, v in row.items()})
+                    rows = {}
+                    for k, vals in d.items():  # one message can carry several readings
+                        for v in vals:
+                            if str(v[1]).replace(".", "", 1).lstrip("-").isdigit():
+                                rows.setdefault(v[0], {})[k] = float(v[1]) if "." in str(v[1]) else int(v[1])
+                    for t in sorted(rows):
+                        if "seq" in rows[t]:
+                            feed.add(rows[t])
             except Exception:
                 pass  # closed at the end of the test
         threading.Thread(target=pump, daemon=True).start()
@@ -337,7 +342,7 @@ class Target(Platform):
                              "download": "HTTP, MQTT or CoAP", "checksum": "SHA256"})
 
     def _no_rollout(self, ctx):
-        paths = self.api("GET", "/v3/api-docs/thingsboard", who="sys")["paths"]
+        paths = self.api("GET", "/v3/api-docs/thingsboard", who="sys", timeout=120)["paths"]  # slow the first time
         ctx.evid("API addresses about firmware", [p for p in paths if "ota" in p.lower()])
         ctx.evid("API addresses about rollouts or campaigns", [p for p in paths if "rollout" in p.lower() or "campaign" in p.lower()])
         raise Missing("No staged rollout: firmware goes to one device or to a whole device profile at once, "

@@ -1,0 +1,29 @@
+services:
+  postgresql:
+    image: openremote/postgresql:latest-slim
+    labels: [e2e-suite=1]
+    shm_size: 128mb
+    volumes: ["pg:/var/lib/postgresql/data"]
+  keycloak:
+    image: openremote/keycloak:latest
+    labels: [e2e-suite=1]
+    depends_on: {postgresql: {condition: service_healthy}}
+    environment: {KC_BOOTSTRAP_ADMIN_PASSWORD: "${E2E_ADMIN_PW}", KC_HOSTNAME: "https://localhost:${E2E_UI}/auth"}
+  broker:  # OpenRemote's manager, which contains its MQTT broker
+    image: openremote/manager:develop
+    labels: [e2e-suite=1]
+    depends_on: {keycloak: {condition: service_healthy}}
+    environment: {OR_ADMIN_PASSWORD: "${E2E_ADMIN_PW}", OR_HOSTNAME: localhost, OR_SSL_PORT: "${E2E_UI}", OR_DEV_MODE: "false"}
+    volumes: ["data:/storage"]
+    ports: ["127.0.0.1:${E2E_MQTT}:1883"]
+    networks: {default: {aliases: [manager]}}
+  proxy:
+    image: openremote/proxy:latest
+    labels: [e2e-suite=1]
+    depends_on: {broker: {condition: service_healthy}}
+    environment: {DOMAINNAME: localhost}
+    volumes: ["${E2E_RUNTIME}/proxy:/etc/haproxy/certs:ro"]
+    ports: ["127.0.0.1:${E2E_UI}:443", "127.0.0.1:${E2E_MQTTS}:8883"]
+volumes:
+  pg:
+  data:

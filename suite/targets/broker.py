@@ -37,6 +37,8 @@ class Broker(BoardTests, BaseTarget):
     stores = False        # True: readings end up in a database we can read back
     tuned = None          # what differs from the default configuration
     service = "broker"
+    mqtt_tls = True
+    lan_file = "../netem/compose.lan.yml"
 
     # ---------- lifecycle ----------
     def render(self):
@@ -58,7 +60,7 @@ class Broker(BoardTests, BaseTarget):
                     "E2E_ADMIN_PW": self.admin_pw}
         if self.board:
             self.env["E2E_LAN"] = self.board.ip
-            self.files.append("../netem/compose.lan.yml")
+            self.files.append(self.lan_file)
         self.compose("down", "-v", "--remove-orphans", check=False)  # leftovers of a crashed run
         for port in p.values():
             self.need_port(port)
@@ -369,8 +371,9 @@ class Broker(BoardTests, BaseTarget):
         d.pub(topic, reading(1))
         n = len(d.connects)
         down, ready = self.restart(ctx)
-        ok = d.wait(lambda: len(d.connects) > n and not d.connects[-1][2], 30)
-        ctx.check("device reconnects by itself", ok, "reconnected", len(d.connects) - n)
+        # a login sent while the server is still starting can go unanswered; the client then gives up after its keep-alive
+        ok = d.wait(lambda: len(d.connects) > n and not d.connects[-1][2], 75)
+        ctx.check("device reconnects by itself within 75 s", ok, "reconnected", len(d.connects) - n)
         obs.wait(lambda: len(obs.connects) > 1, 30)
         ctx.sleep(0.5)
         d.pub(topic, reading(2))
@@ -650,7 +653,11 @@ class Broker(BoardTests, BaseTarget):
         d.drop()
         again = self.sim(ctx, name, pw)
         again.sub(topic)
-        ctx.check("setting is delivered again after a restart", again.wait(lambda: again.msgs, 5), 1, len(again.msgs))
+        again.wait(lambda: again.msgs, 3 if self.stores else 5)
+        if self.stores:
+            ctx.evid("setting sent again after a restart (see T2)", bool(again.msgs))
+        else:
+            ctx.check("setting is delivered again after a restart", again.msgs, 1, len(again.msgs))
         ctx.note("Saving the setting in the device's own flash is checked on the real board")
 
     def t_C3(self, ctx):

@@ -1,0 +1,43 @@
+services:
+  redis:
+    image: redis:5.0.4
+    labels: [e2e-suite=1]
+    command: redis-server --requirepass "${E2E_ADMIN_PW}"
+  elasticsearch:
+    image: elasticsearch:6.8.11
+    labels: [e2e-suite=1]
+    mem_limit: 2g
+    environment: {ES_JAVA_OPTS: "-Djava.net.preferIPv4Stack=true -Xms1g -Xmx1g", discovery.type: single-node}
+    healthcheck: {test: [CMD-SHELL, "curl -fs http://127.0.0.1:9200/_cluster/health >/dev/null"], interval: 3s, timeout: 3s, retries: 60}
+  postgres:
+    image: postgres:11-alpine
+    labels: [e2e-suite=1]
+    environment: {POSTGRES_PASSWORD: "${E2E_ADMIN_PW}", POSTGRES_DB: jetlinks}
+  ui:
+    image: registry.cn-shenzhen.aliyuncs.com/jetlinks/jetlinks-ui-vue:2.3.0-SNAPSHOT
+    labels: [e2e-suite=1]
+    environment: ["API_BASE_PATH=http://broker:8848/"]
+    ports: ["127.0.0.1:${E2E_UI}:80"]
+    depends_on: [broker]
+  broker:  # JetLinks itself: API, rules and the MQTT entrance
+    image: registry.cn-shenzhen.aliyuncs.com/jetlinks/jetlinks-community:2.3.0-SNAPSHOT
+    labels: [e2e-suite=1]
+    mem_limit: 3g
+    ports: ["127.0.0.1:${E2E_API}:8848", "127.0.0.1:${E2E_MQTT}:1883", "127.0.0.1:${E2E_MQTTS}:8883", "127.0.0.1:${E2E_WS}:1885"]
+    environment:
+      - "JAVA_OPTS=-Duser.language=en -XX:+UseG1GC -Xmx2g"
+      - "spring.r2dbc.url=r2dbc:postgresql://postgres:5432/jetlinks"
+      - "spring.r2dbc.username=postgres"
+      - "spring.r2dbc.password=${E2E_ADMIN_PW}"
+      - "spring.elasticsearch.uris=elasticsearch:9200"
+      - "spring.redis.host=redis"
+      - "spring.redis.port=6379"
+      - "spring.redis.password=${E2E_ADMIN_PW}"
+      - "file.manager.storage-base-path=/application/data/files"
+      - "hsweb.file.upload.static-location=http://broker:8848/upload"
+      - "network.resources[0]=0.0.0.0:1883-1890"
+      - "network.resources[1]=0.0.0.0:8883"
+      - "logging.level.root=warn"
+      - "logging.level.org.jetlinks=info"
+      - "logging.level.org.hswebframework=warn"
+    depends_on: {postgres: {condition: service_started}, redis: {condition: service_started}, elasticsearch: {condition: service_healthy}}

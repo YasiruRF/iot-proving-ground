@@ -1,0 +1,22 @@
+# Added only when the real board takes part: opens the (password-protected) broker to the local network.
+services:
+  broker:
+    ports:
+      - "${E2E_LAN}:${E2E_MQTT}:1883"
+  netem:
+    profiles: [netem]
+    build: ../netem
+    labels: [e2e-suite=1]
+    cap_add: [NET_ADMIN]
+    ports:
+      - "${E2E_LAN}:${E2E_NM:-0}:1883"
+      - "${E2E_LAN}:${E2E_NH:-0}:8080"
+    command:
+      - sh
+      - -c
+      - |
+        tc qdisc add dev eth0 root netem loss ${E2E_LOSS:-5}% delay 20ms || exit 1
+        socat TCP-LISTEN:8080,fork,reuseaddr TCP:${E2E_FW:-none:1} &
+        exec socat TCP-LISTEN:1883,fork,reuseaddr TCP:broker:1883
+  proxy:  # encryption ends here, not in the broker
+    ports: ["${E2E_LAN}:${E2E_MQTTS}:8883"]

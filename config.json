@@ -2,13 +2,27 @@
   "dashboard_port": 8800,
   "boards_file": "../../esp32_devices.json",
   "targets": [
+    "thingsboard",
+    "thingspanel",
+    "openremote",
+    "magistrala",
+    "jetlinks",
+    "fastbee",
+    "sagooiot",
+    "dgiot",
+    "iotdc3",
     "mosquitto",
     "emqx",
     "vernemq",
     "hivemq",
+    "fluxmq",
     "nanomq",
     "nanomq_tuned",
-    "fluxmq"
+    "hawkbit",
+    "nodered",
+    "fuxa",
+    "ekuiper",
+    "ditto"
   ],
   "test_timeout_s": 180,
   "slow_test_timeout_s": {

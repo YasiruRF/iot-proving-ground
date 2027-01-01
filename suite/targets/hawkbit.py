@@ -102,12 +102,14 @@ class Target(Tool):
         ctx.simulated, n = True, len(self.lines)
         code = self.ddi(cid, "wrong", must=False)[0]
         ctx.check("wrong token is refused", code == 401, 401, code)
-        ctx.sleep(1)
-        hit = [x for x in self.lines[n:] if cid in x or self.REFUSED.search(x)]
+        hit = self.refusal_logged(cid, n)
         ctx.check("refusal is in the server log", bool(hit), "log line about it", hit[:2])
         ctx.check("right token still works", self.ddi(cid, tok)[0] == 200, 200, 200)
 
     b_A1 = None
+
+    def _refusals(self, name, since):
+        return [x for x in self.lines[since:] if name in x or self.REFUSED.search(x)]
 
     def t_T1a(self, ctx):
         cid, _ = self.target(ctx)
@@ -214,7 +216,9 @@ class Target(Tool):
         r, devs = self._wave(ctx)
         ctx.simulated, waves, done = True, [], set()
         while len(done) < len(devs):
-            now = self.until(lambda: self._offered(devs, done), 45, "next wave")
+            self.until(lambda: self._offered(devs, done), 45, "next wave")
+            ctx.sleep(2)  # the orders of one wave are handed out one by one
+            now = self._offered(devs, done)
             waves.append(len(now))
             for cid, a in now.items():
                 self.report(cid, devs[cid], a, True)

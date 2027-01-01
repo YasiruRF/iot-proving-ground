@@ -53,6 +53,7 @@ struct Cfg {
   char ssid[33], wpass[65], host[64], user[80], mpass[80], cid[80];
   char tele[100], attr[100], status[100], cmd[100], ack[100], conf[100];
   char wrap[160];   // platform envelope around a reading, with %TS% and %BODY%; empty = plain
+  char wAck[80], wAttr[80];  // the same around replies and metadata, with %BODY%
   char fwUrl[220];  // native OTA: download address with %V% for the version; empty = not used
   char fwTitle[40];
   int port, keepalive, health_s;
@@ -102,6 +103,8 @@ static bool loadCfg(const String &s) {
   str(j, "t_ack", cfg.ack, sizeof cfg.ack);
   str(j, "t_conf", cfg.conf, sizeof cfg.conf);
   str(j, "wrap", cfg.wrap, sizeof cfg.wrap);
+  str(j, "w_ack", cfg.wAck, sizeof cfg.wAck);
+  str(j, "w_attr", cfg.wAttr, sizeof cfg.wAttr);
   str(j, "fw_url", cfg.fwUrl, sizeof cfg.fwUrl);
   str(j, "fw_title", cfg.fwTitle, sizeof cfg.fwTitle);
   cfg.port = num(j, "port", 1883);
@@ -366,6 +369,13 @@ static bool startOta() {
   emit("{\"ev\":\"ota_fail\",\"why\":\"no memory\"}");
   return false;
 }
+static String envelope(const char *w, const char *body) {
+  if (!w[0]) return body;
+  String o = w;
+  o.replace("%BODY%", body);
+  return o;
+}
+
 static void onCommand(const char *topic, int topicLen, const char *data, int len) {
   cJSON *j = cJSON_ParseWithLength(data, len);
   if (!j) { emit("{\"ev\":\"bad_command\"}"); return; }
@@ -382,7 +392,7 @@ static void onCommand(const char *topic, int topicLen, const char *data, int len
     if (cfg.ack[0]) {  // %RID% = last part of the topic the command came in on
       String t = cfg.ack, in = String(topic).substring(0, topicLen);
       t.replace("%RID%", in.substring(in.lastIndexOf('/') + 1));
-      esp_mqtt_client_publish(mqtt, t.c_str(), a, 0, 1, 0);
+      esp_mqtt_client_publish(mqtt, t.c_str(), envelope(cfg.wAck, a).c_str(), 0, 1, 0);
     }
     emit("{\"ev\":\"command\",\"id\":\"%s\",\"led\":\"%s\"}", id, led);
   }
@@ -427,7 +437,7 @@ static void onMqtt(void *, esp_event_base_t, int32_t id, void *data) {
       char a[220];
       snprintf(a, sizeof a, "{\"fw_version\":\"%s\",\"chip\":\"%s\",\"mac\":\"%s\",\"boot\":%u,\"reset\":\"%s\"}",
                FW_VERSION, ESP.getChipModel(), WiFi.macAddress().c_str(), boots, resetName());
-      esp_mqtt_client_publish(mqtt, cfg.attr, a, 0, 1, 1);
+      esp_mqtt_client_publish(mqtt, cfg.attr, envelope(cfg.wAttr, a).c_str(), 0, 1, 1);
     }
     if (cfg.fwUrl[0]) {  // tells the platform's own OTA page what is running
       char a[160];
@@ -463,7 +473,8 @@ static void startMqtt() {
   c.transport = cfg.tls ? MQTT_TRANSPORT_OVER_SSL : MQTT_TRANSPORT_OVER_TCP;
   if (cfg.tls) c.cert_pem = ca.c_str();
   c.client_id = cfg.cid;
-  c.username = cfg.user;
+  // both are wrong in this build: some platforms (ThingsBoard) use the username alone as the key
+  c.username = VARIANT == V_BADCRED ? "deliberately-wrong" : cfg.user;
   c.password = VARIANT == V_BADCRED ? "deliberately-wrong" : cfg.mpass;
   if (cfg.status[0]) { c.lwt_topic = cfg.status; c.lwt_msg = "offline"; c.lwt_qos = 1; c.lwt_retain = 1; }
   c.keepalive = cfg.keepalive;

@@ -48,7 +48,11 @@ class Target(Tool):
                                   "id": item, "type": "svg-ext-value", "name": "temp",
                                   "property": {"variableId": f"{u}-temp", "events": [], "ranges": []}}}}] + p["hmi"]["views"]
         self.http("POST", self.base + "/api/project", p)
-        ctx.sleep(4)  # it reconnects to the broker after an import
+        src, end = self.observer(ctx, None), time.time() + 20
+        while self.value(ctx, "seq") != 0 and time.time() < end:  # it reconnects to the broker after an import
+            src.pub(topic, reading(0, temp=20))
+            ctx.sleep(0.5)
+        ctx.sleep(1.5)
         return topic
 
     def value(self, ctx, key):
@@ -62,7 +66,7 @@ class Target(Tool):
 
     def seqs(self, ctx, t0):
         q = urllib.parse.quote(json.dumps({"sids": [f"{ctx.uid}-seq"], "from": int(t0 * 1000), "to": int(time.time() * 1000) + 1000}))
-        return {int(float(x["value"])) for x in self.http("GET", f"{self.base}/api/daq?query={q}")[1][0]}
+        return {int(float(x["value"])) for x in self.http("GET", f"{self.base}/api/daq?query={q}")[1][0]} - {0}
 
     def _poll(self, fn, timeout):
         end = time.time() + timeout

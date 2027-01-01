@@ -4,7 +4,7 @@ import statistics
 import time
 
 from ..board import VERSIONS
-from ..core import Blocked
+from ..core import Blocked, Missing
 
 STAGES = [  # plan stage number, label, settings sent to the board
     (1, "1 msg/s baseline", dict(rate=1)),
@@ -417,6 +417,8 @@ class BoardTests:
         self._b1(ctx)
 
     def b_B1_TLS(self, ctx):
+        if not self.mqtt_tls:
+            raise Missing(f"{self.label} has no encrypted MQTT port as it is delivered")
         self._b1(ctx, port=self.tls_port, ca=(self.runtime / "ca.crt").read_text())
 
     def b_NET1(self, ctx):

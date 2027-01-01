@@ -4,7 +4,7 @@ services:
     labels: [e2e-suite=1]
     environment: {POSTGRES_DB: thingsboard, POSTGRES_PASSWORD: postgres}
     volumes: ["pg:/var/lib/postgresql/data"]
-    healthcheck: {test: ["CMD", "pg_isready", "-U", "postgres"], interval: 1s, retries: 60}
+    healthcheck: {test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], interval: 1s, retries: 60}
   broker:
     image: thingsboard/tb-node:4.3.1.9
     labels: [e2e-suite=1]

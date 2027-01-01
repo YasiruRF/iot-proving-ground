@@ -1,5 +1,6 @@
 """Runs every selected target through the 52-test catalog."""
 import argparse
+import fcntl
 import importlib
 import json
 import os
@@ -8,6 +9,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -17,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import catalog
+from . import report
 from .core import (BLOCKED, ERROR, FAIL, MISSING, PASS, REVIEW, SIM_PASS, STATUS_HELP, Blocked, Ctx, Missing,
                    Recorder, Review, now, write_json)
 from .dashboard import serve
@@ -211,7 +214,15 @@ def main():
         old = json.loads((d / "run.json").read_text())
         targets, only = old["targets"], old["selected"]
     else:
-        d = ROOT / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S")
+        stamp, n = datetime.now().strftime("%Y%m%d-%H%M%S"), 1
+        d = ROOT / "runs" / stamp
+        while True:
+            try:
+                d.mkdir(parents=True)  # never share a folder with a run started in the same second
+                break
+            except FileExistsError:
+                n += 1
+                d = ROOT / "runs" / f"{stamp}-{n}"
     rec = Recorder(d)
     rec.state = {"run": {"id": d.name, "started": now(), "started_t": time.time(), "finished": None,
                          "status": "running", "targets": targets, "selected": only, "config": cfg},
@@ -265,28 +276,38 @@ def main():
             rec.scope = {"target": name, "test": None}
             target = importlib.import_module(f"suite.targets.{name}").Target(rec, tel, cfg, d)
             target.board, target.no_board = board, no_board
-            setup_error = None
+            setup_error, began = None, time.time()
+            # both runs would use, and remove, the same containers
+            lock = open(Path(tempfile.gettempdir()) / f"e2e-suite-{os.getuid()}-{name}.lock", "w")
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                target = None
+                raise RuntimeError(f"another run is testing {name} right now; wait until it has finished") from None
             try:
                 rec.state["target_info"][name] = target.up()
+                rec.state["target_info"][name]["install_s"] = round(time.time() - began, 1)
                 rec.state["ui"] = {"name": name, **(target.ui or {})}
                 rec.push("ui", rec.state["ui"])
                 rec.push("target", {"name": name, "info": rec.state["target_info"][name]})
             except Exception as e:
-                setup_error = f"{type(e).__name__}: {e}"
+                setup_error = str(e) if isinstance(e, Blocked) else f"target did not start: {type(e).__name__}: {e}"
                 rec.log(f"setup failed: {setup_error}", level="error", trace=traceback.format_exc())
             for t in tests:
                 if stop.is_set():
                     status = "stopped"
                     break
                 if setup_error:
-                    save_result(rec, {"target": name, **t, "status": BLOCKED, "reason": f"target did not start: {setup_error}",
+                    save_result(rec, {"target": name, **t, "status": BLOCKED, "reason": setup_error,
                                       "actor": None, "started": now(), "finished": now(), "duration_s": 0, "checks": [],
                                       "metrics": {}, "evidence": [], "notes": [], "usage": None, "setup_failed": True})
                     continue
-                save_result(rec, run_test(rec, tel, target, t, cfg["slow_test_timeout_s"].get(t["id"], cfg["test_timeout_s"])))
+                save_result(rec, run_test(rec, tel, target, t, getattr(target, "timeouts", {}).get(t["id"]) or cfg["slow_test_timeout_s"].get(t["id"], cfg["test_timeout_s"])))
                 write_summary(rec)
             rec.scope = {"target": name, "test": None}
+            report.after_target(rec, tel, target, began)
             target.down()
+            lock.close()
             rec.state["ui"] = None
             rec.push("ui", None)
             target = None

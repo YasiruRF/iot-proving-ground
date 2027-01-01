@@ -18,6 +18,7 @@ class BaseTarget:
     name = ""
     extra_log = None  # a log file inside the container worth following as well
     _extra_proc = None
+    ssl_ctx = None  # for platforms whose API is HTTPS with our own certificate
     ui = None  # {"url":, "login":, "where":} once up() has run, if the platform has a web page
 
     def __init__(self, rec, tel, cfg, run_dir):
@@ -60,7 +61,8 @@ class BaseTarget:
         h = {"Content-Type": "application/json", "Accept": "application/json", **(headers or {})}
         t0 = time.time()
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, data, h, method=method), timeout=timeout) as r:
+            with urllib.request.urlopen(urllib.request.Request(url, data, h, method=method), timeout=timeout,
+                                        context=self.ssl_ctx if url.startswith("https") else None) as r:
                 status, raw = r.status, r.read()
         except urllib.error.HTTPError as e:
             status, raw = e.code, e.read()
@@ -76,7 +78,10 @@ class BaseTarget:
 
     def watch(self, service):
         """Track a container's usage and follow its log."""
-        cid = self.compose("ps", "-q", service)
+        cid = self.compose("ps", "-aq", service)
+        if not self.compose("ps", "-q", service):
+            last = self.compose("logs", "--no-color", "--tail", "15", service, check=False)
+            raise RuntimeError(f"its service '{service}' stopped right after starting: {str(last)[-1500:]}")
         cid = self.sh("docker", "inspect", "-f", "{{.Id}}", cid)
         self.tel.containers[service] = cid
         self.follow(service, cid, "all")

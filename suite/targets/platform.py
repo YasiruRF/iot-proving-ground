@@ -2,10 +2,13 @@
 answers from the platform's own storage and API, and a Device translates the plain
 devices/<name>/<kind> topics into whatever the platform expects."""
 import json
+import os
 import re
 import secrets
+import shutil
 import threading
 import time
+from pathlib import Path
 
 from ..core import Missing, Review
 from ..mqttc import Client, Raw
@@ -41,7 +44,7 @@ class Portal:
             return [{"t": 0, "topic": topic, "payload": json.dumps(self.p.attributes(name)).encode(), "retain": False}]
         if kind == "ack":
             return [{"t": t, "topic": topic, "payload": json.dumps(a).encode(), "retain": False}
-                    for t, a in self.p.acks.get(name, [])]
+                    for t, a in self.p.get_acks(name)]
         return []
 
     @property
@@ -115,6 +118,8 @@ class Device(Client):
         flat = self.p.decode(self.name, m.topic, m.payload)
         if flat is not None:
             rid, body = flat
+            if not body:
+                return  # e.g. "no setting stored yet"
             if rid is not None:
                 self.rid = rid
             m.payload = json.dumps(body).encode()
@@ -167,6 +172,10 @@ class Platform(Broker):
     def command(self, name, body):
         raise Missing(f"{self.label} cannot send commands to a device")
 
+    def get_acks(self, name):
+        """[(time, answer)] the device gave to commands"""
+        return self.acks.get(name, [])
+
     def configure(self, name, body):
         self.command(name, body)
 
@@ -179,6 +188,13 @@ class Platform(Broker):
             self.track(s)
         return info
 
+    restart_with = ()  # other services that make up "the server", e.g. a separate MQTT broker
+
+    def restart(self, ctx):
+        for s in self.restart_with:
+            self.sh("docker", "restart", self.compose("ps", "-q", s), timeout=60)
+        return super().restart(ctx)
+
     def track(self, service):
         cid = self.compose("ps", "-q", service)
         if cid:
@@ -190,6 +206,22 @@ class Platform(Broker):
 
     def api_ready(self, timeout):
         """Wait until the HTTP API answers as well."""
+
+    def work_copy(self, src):
+        """A fresh copy of an installer, outside the project: its secrets need real file permissions."""
+        cache = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "e2e-suite"
+        self.root = cache / f"{self.name}-{self.cfg['ports']['broker']['mqtt']}"
+        self.wipe()
+        shutil.copytree(src, self.root)
+
+    def wipe(self):
+        root = getattr(self, "root", None)
+        if not root or not root.exists():
+            return
+        shutil.rmtree(root, ignore_errors=True)
+        if root.exists():  # containers wrote files as other users; only a container may remove those
+            self.sh("docker", "run", "--rm", "-v", f"{root}:/w", "alpine:3.20", "find", "/w", "-mindepth", "1", "-delete")
+            shutil.rmtree(root)
 
     def until(self, fn, timeout, what):
         end, last = time.time() + timeout, None
@@ -273,14 +305,23 @@ class Platform(Broker):
         ok, why = Device(ctx, self, name).connect(must=False)
         ctx.check("right login still works afterwards", ok, "Success", why)
 
+    anonymous_connect = False  # True: it must let strangers connect, e.g. to register
     private = ()  # API addresses that must need a login
 
     def t_T1a(self, ctx):
         for url in self.private:
             code, _ = self.http("GET", self.base + url, must=False)
             ctx.check(f"{url.split('?')[0]} needs a login", code in (401, 403), "401 or 403", code)
-        ok, why = Client(ctx, ctx.uid, port=self.port, v5=self.v5).connect(must=False)
-        ctx.check("MQTT without login is refused", not ok and "timeout" not in why, "refused", why)
+        anon = Client(ctx, ctx.uid, port=self.port, v5=self.v5)
+        ok, why = anon.connect(must=False)
+        if ok and self.anonymous_connect:
+            name = self.device(ctx)[0]
+            anon.pub(self.topic(name, "telemetry"), reading(666), timeout=3)
+            ctx.sleep(2)
+            ctx.evid("connecting without login is allowed for self-registration only", why)
+            ctx.check("without login nothing can be stored", not self.history(name), 0, len(self.history(name)))
+        else:
+            ctx.check("MQTT without login is refused", not ok and "timeout" not in why, "refused", why)
 
     def as_other_tenant(self, ctx, name):
         """{what was tried: HTTP status} for a second tenant acting on this device"""
@@ -296,7 +337,9 @@ class Platform(Broker):
             ctx.check(f"tenant B cannot {what}", code >= 400 or not leaked, "refused", [code, leaked])
         ctx.sleep(1)
         ctx.check("nothing of B's reached A's device", not d.got(), 0, len(d.got()))
-        rows = [r.get("seq") for r in self.history(name)]
+        get = lambda: [r.get("seq") for r in self.history(name)]
+        self.observer(ctx).wait(get, 8)  # storing A's own reading can take a moment
+        rows = get()
         ctx.check("A's data is unchanged", rows == [1], [1], rows)
 
     def t_H3(self, ctx):
@@ -326,7 +369,12 @@ class Platform(Broker):
         new = Device(ctx, self, name)
         ok, why = new.connect(timeout=90, must=False)
         ctx.check("second login of the same device is accepted", ok, "Success", why)
-        ctx.metric("relogin_lockout_s", round(time.time() - t0, 3))
+        while not ok and time.time() - t0 < 100:  # refused: how long does a crashed device stay locked out?
+            new.close()
+            ctx.sleep(3)
+            new = Device(ctx, self, name)
+            ok, why = new.connect(timeout=10, must=False)
+        ctx.metric("relogin_lockout_s", round(time.time() - t0, 3) if ok else "over 100")
         t, why = old.read(5)
         ctx.evid("what happened to the old session", str(why) if t is None else f"packet type {t}")
         ctx.sleep(2)
@@ -363,13 +411,13 @@ class Platform(Broker):
     def t_VAL1(self, ctx):
         name = self.device(ctx)[0]
         obs, d, topic = self.observer(ctx), self.sim(ctx, name), f"devices/{name}/telemetry"
+        hung_up = 0
         for p in ('{"seq": 1, "temp": ', "not json", b"\xff\xfe\x00\x01", "x" * 20_000):
-            n = len(d.connects)
-            ctx.log(f"bad payload of {len(p)} bytes: {d.pub(topic, p, timeout=3)}")
-            if d.disconnects and not d.c.is_connected():
-                d.wait(lambda: len(d.connects) > n, 10)
-        ctx.metric("disconnects_caused", len(d.disconnects))
-        d.wait(d.c.is_connected, 10)
+            ctx.log(f"bad payload of {len(p)} bytes: {d.pub(topic, p, timeout=2)}")
+            hung_up += bool(d.disconnects)
+            d.close()  # a fresh client each time: the old one would keep resending the bad message
+            d = self.sim(ctx, name)
+        ctx.metric("disconnects_caused", hung_up)
         d.pub(topic, reading(42))
         seq = lambda: [json.loads(m["payload"]).get("seq") for m in obs.got(topic)]
         obs.wait(lambda: 42 in seq(), 10)
@@ -447,15 +495,19 @@ class Platform(Broker):
     queue_command = None  # queue_command(name, body): keep it until the device is back
 
     def t_M5(self, ctx):
-        if not self.queue_command:
-            raise Missing(f"{self.label} does not keep commands for an offline device")
         name = self.device(ctx)[0]
+        if not self.queue_command:  # then an MQTT session that outlives the connection has to do it
+            d = self.sim(ctx, name, clean=False)
+            d.sub(f"devices/{name}/cmd")
+            d.close()
+            ctx.sleep(1)
         for i in range(1, 21):
-            self.queue_command(name, {"id": f"q{i}", "led": "on"})
-        d = self.sim(ctx, name)
+            (self.queue_command or self.command)(name, {"id": f"q{i}", "led": "on"})
+        d = self.sim(ctx, name, clean=bool(self.queue_command))
         ctx.simulated = False
         d.on_msg = lambda m: d.pub(f"devices/{name}/ack", {"id": json.loads(m["payload"]).get("id")}, wait=False)
-        d.sub(f"devices/{name}/cmd")
+        if self.queue_command:
+            d.sub(f"devices/{name}/cmd")
         ids = lambda: [json.loads(m["payload"]).get("id") for m in d.got()]
         d.wait(lambda: len(d.msgs) >= 20, 20)
         want = [f"q{i}" for i in range(1, 21)]

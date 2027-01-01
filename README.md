@@ -6,7 +6,9 @@ A classic ESP32 on USB can take part; without one, devices are simulated and the
 
 ## Run it
 
-Needs Linux, Python 3.12, Docker with Compose, OpenSSL, and PlatformIO (`pio`) if you use a board.
+Needs Linux, Python 3.12, Docker with Compose, OpenSSL, `make`, and PlatformIO (`pio`) if you use a board. Chromium or Chrome is
+used for screenshots if it is there. Plan for 16 GB of free memory and about 50 GB of disk for all images. The first run downloads
+them; a full run takes several hours.
 
 ```sh
 ./run.sh                                   # everything in config.json, with a live dashboard at http://localhost:8800
@@ -31,7 +33,8 @@ from the board afterwards. The computer and the board must be on the same networ
 ## Results
 
 Every run gets its own folder in `runs/`: `summary.json`, one JSON file per test in `results/`, and every MQTT message, HTTP
-call, serial line, container log line and usage sample as `.jsonl`.
+call, serial line, container log line and usage sample as `.jsonl`. `dx/` has a developer-experience sheet per target with the
+measured facts filled in and a screenshot; the 1-5 scores are left for a person.
 
 | Status | Meaning |
 |---|---|
@@ -41,6 +44,16 @@ call, serial line, container log line and usage sample as `.jsonl`.
 | BLOCKED | Could not be run here, with the reason |
 | NEEDS_REVIEW | Unexpected behaviour, a person should look |
 | ERROR | The test kit itself failed; says nothing about the target |
+
+## Targets
+
+- **Platforms:** ThingsBoard, ThingsPanel, OpenRemote, Magistrala, JetLinks, IoT DC3
+- **Brokers:** Mosquitto, EMQX, VerneMQ, HiveMQ CE, FluxMQ, NanoMQ (default and tuned)
+- **Tools:** hawkBit, Node-RED, FUXA, eKuiper, Ditto
+- **Listed but BLOCKED:** FastBee, SagooIoT and DGIOT publish no current official image that could be installed
+
+Magistrala's free edition allows one rule and one alarm. The suite stays within that: all devices share one channel, and the alarm
+tests edit the one rule and put it back.
 
 ## Layout
 
@@ -52,4 +65,5 @@ call, serial line, container log line and usage sample as `.jsonl`.
 
 To add a target, write an adapter that fills in the hooks at the top of the matching shared file, and add a Compose file.
 
-Some images have licences of their own. VerneMQ starts only after you accept its licence (`accept_vernemq_eula` in `config.json`).
+`targets/thingspanel/vendor`, `targets/magistrala/vendor` and `targets/iotdc3/vendor` are unchanged installer files of those projects
+under their own licences; see the `NOTICE.md` in each. Some images have licences of their own. VerneMQ starts only after you accept its licence (`accept_vernemq_eula` in `config.json`).

@@ -1,0 +1,78 @@
+x-env: &env
+  NODE_ENV: test
+  SPRING_ENV: dev
+  SPRING_GROUP: root
+  DC3_MQ_TYPE: rabbitmq
+  POSTGRES_HOST: dc3-postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_USERNAME: dc3
+  POSTGRES_PASSWORD: ${E2E_ADMIN_PW}
+  POSTGRES_DB: dc3
+  DC3_R2DBC_URL: r2dbc:postgresql://dc3-postgres:5432/dc3
+  DC3_SCHEMA_FINGERPRINT: 0d9ad80328ef1a6ba91e53cf0c6db25812b8bd236e280939f967beee687d5108
+  DC3_SCHEMA_CONTRACT: r2dbc-flag-day-v1
+  RABBITMQ_VIRTUAL_HOST: dc3
+  RABBITMQ_HOST: dc3-rabbitmq
+  RABBITMQ_PORT: "5672"
+  CENTER_MANAGER_HOST: dc3-center-single
+  CENTER_MANAGER_GRPC_PORT: "9100"
+  DC3_SECURITY_KEY: ${E2E_ADMIN_PW}-security-key-for-tests
+  AUTH_HMAC_SECRET: ${E2E_ADMIN_PW}-hmac
+services:
+  postgres:
+    image: pnoker/dc3-postgres-base:2026.10
+    labels: [e2e-suite=1]
+    environment: {POSTGRES_DB: dc3, POSTGRES_USER: dc3, POSTGRES_PASSWORD: "${E2E_ADMIN_PW}"}
+    volumes: ["../iotdc3/vendor/initdb:/docker-entrypoint-initdb.d:ro", "dc3pg:/var/lib/postgresql"]
+    healthcheck: {test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U dc3 -d dc3"], interval: 5s, retries: 30}
+    networks: {default: {aliases: [dc3-postgres]}}
+  rabbitmq:
+    build: ../iotdc3/vendor/rabbitmq
+    labels: [e2e-suite=1]
+    hostname: dc3-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_VHOST: dc3
+      RABBITMQ_DEFAULT_USER: dc3
+      RABBITMQ_DEFAULT_PASS: ${E2E_ADMIN_PW}
+      RABBITMQ_MQTT_EXCHANGE: dc3.e.mqtt
+    healthcheck: {test: [CMD, rabbitmq-diagnostics, -q, check_port_connectivity], interval: 5s, timeout: 10s, retries: 30}
+    networks: {default: {aliases: [dc3-rabbitmq]}}
+  single:
+    image: pnoker/dc3-center-single:2026.10-native
+    labels: [e2e-suite=1]
+    depends_on: {postgres: {condition: service_healthy}, rabbitmq: {condition: service_healthy}}
+    environment: {<<: *env, RABBITMQ_USERNAME: dc3, RABBITMQ_PASSWORD: "${E2E_ADMIN_PW}"}
+    networks: {default: {aliases: [dc3-center-single]}}
+  gateway:
+    image: pnoker/dc3-gateway:2026.10-native
+    labels: [e2e-suite=1]
+    depends_on: [single]
+    environment:
+      <<: *env
+      RABBITMQ_USERNAME: dc3
+      RABBITMQ_PASSWORD: ${E2E_ADMIN_PW}
+      DC3_GATEWAY_OAUTH_ENABLED: "false"
+      DC3_GATEWAY_TOPOLOGY: single
+      CENTER_AUTH_HOST: dc3-center-single
+      CENTER_AUTH_GRPC_PORT: "9100"
+      DC3_GATEWAY_OAUTH_JWKS_URL: http://dc3-center-single:8100/single/oauth2/jwks
+    networks: {default: {aliases: [dc3-gateway]}}
+  the-tool:
+    image: pnoker/dc3-web:latest
+    labels: [e2e-suite=1]
+    depends_on: [gateway]
+    environment: [APP_API_HOST=dc3-gateway, APP_API_PORT=8000]
+    ports: ["127.0.0.1:${E2E_UI}:80"]
+  driver:
+    image: pnoker/dc3-driver-mqtt:2026.10
+    labels: [e2e-suite=1]
+    depends_on: [single]
+    environment:
+      <<: *env
+      RABBITMQ_USERNAME: dc3
+      RABBITMQ_PASSWORD: ${E2E_ADMIN_PW}
+      MQTT_BROKER_HOST: broker
+      MQTT_BROKER_PORT: "1883"
+      MQTT_USERNAME: ${E2E_TOOL_USER:-x}
+      MQTT_PASSWORD: ${E2E_TOOL_PW:-x}
+volumes: {dc3pg: {}}
