@@ -110,6 +110,15 @@ class Target(Tool):
             if not cur or not r.get("hasNext"):
                 return [json.loads(x["rawValue"]) for x in reversed(out)]
 
+    def stored(self, ctx, name, got, total):
+        """If its history leaves readings out, look whether they are in the database."""
+        miss = sorted(set(range(1, total + 1)) - set(got))
+        if miss:
+            d = self.devs[name]
+            n = self.sql(f"select count(distinct raw_value) from dc3_history.dc3_point_value where device_id={d['id']} and point_id={d['reading']}")
+            ctx.evid("readings missing from the history page", miss[:20])
+            ctx.evid("readings in the database", f"{n} of {total}. Its table keeps one reading per device, point and arrival time; the rest is dropped")
+
     def seqs(self, name):
         return [r["seq"] for r in self.rows(name)]
 
@@ -157,6 +166,7 @@ class Target(Tool):
             self.send(obs, name, {"seq": i})
         self.wait_for(lambda: len(self.seqs(name)) >= 100, 15)
         got = self.seqs(name)
+        self.stored(ctx, name, got, 100)
         ctx.check("all 100 readings are stored", sorted(set(got)) == list(range(1, 101)), 100, len(set(got)))
 
     def t_V3(self, ctx):
@@ -166,6 +176,7 @@ class Target(Tool):
             self.send(obs, name, {"seq": i}, wait=i == 300)
         self.wait_for(lambda: len(self.seqs(name)) >= 300, 20)
         got = self.seqs(name)
+        self.stored(ctx, name, got, 300)
         ctx.check("history holds exactly the 300 readings sent", sorted(got) == list(range(1, 301)), "1..300", f"{len(got)} rows")
         ctx.evid("in the order they were sent", got == sorted(got))
         ctx.note("DC3 stamps readings when they arrive; a device's own time is thrown away, so buffered readings get the wrong time")
@@ -177,6 +188,7 @@ class Target(Tool):
             self.send(obs, name, {"seq": i}, wait=i % 50 == 0)
         ctx.metric("burst_msg_per_s", round(500 / (time.time() - t0)))
         self.wait_for(lambda: len(self.seqs(name)) >= 500, 20)
+        self.stored(ctx, name, self.seqs(name), 500)
         ctx.metric("stored", len(set(self.seqs(name))))
         ctx.check("all 500 stored", len(set(self.seqs(name))) == 500, 500, len(set(self.seqs(name))))
 

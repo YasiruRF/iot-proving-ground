@@ -50,8 +50,8 @@ static void resend(uint32_t from, uint32_t to) {
 
 // ---------- configuration ----------
 struct Cfg {
-  char ssid[33], wpass[65], host[64], user[80], mpass[80], cid[80];
-  char tele[100], attr[100], status[100], cmd[100], ack[100], conf[100];
+  char ssid[33], wpass[65], host[64], user[160], mpass[200], cid[128];
+  char tele[180], attr[180], status[180], cmd[180], ack[180], conf[180];
   char wrap[160];   // platform envelope around a reading, with %TS% and %BODY%; empty = plain
   char wAck[80], wAttr[80];  // the same around replies and metadata, with %BODY%
   char fwUrl[220];  // native OTA: download address with %V% for the version; empty = not used

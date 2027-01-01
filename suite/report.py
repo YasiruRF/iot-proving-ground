@@ -28,6 +28,7 @@ FRICTION = {
                "Every message carries one value of one point with long internal numbers; a whole JSON reading needs custom handling",
                "'Point write' always fails with the MQTT driver, because it asks for a driver setting that this driver does not have",
                "A new device works only after the driver has taken it on, seconds later; readings sent before that vanish without an error",
+               "It stamps readings on arrival and keeps one per timestamp, so a few readings of a fast device are lost without an error",
                "Its API cannot add people to another tenant"],
     "ditto": ["No login page or users of its own: a web server in front has to do that"],
 }

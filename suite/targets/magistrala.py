@@ -3,6 +3,7 @@ Community Edition allows ONE rule in the whole installation, so every device rep
 stores it, and the alarm tests edit that same rule and put it back. Commands use a private channel per device."""
 import base64
 import json
+import secrets
 import shutil
 import subprocess
 import time
@@ -69,7 +70,10 @@ class Target(Platform):
         r = subprocess.run(["make", "-s", "check_certs", "docker/.env.tokens"], cwd=self.root, capture_output=True, text=True, timeout=120)
         if r.returncode:
             raise RuntimeError(f"Magistrala's key generator failed: {(r.stderr or r.stdout)[-500:]}")
-        (self.root / "docker/e2e.env").write_text(f"ATOM_ADMIN_SECRET={self.admin_pw}\nMG_USERS_ADMIN_PASSWORD={self.admin_pw}\n")
+        self.web = f"http://localhost:{self.cfg['ports']['broker']['mqtt5']}"  # its web page; nothing else here uses this port
+        (self.root / "docker/e2e.env").write_text(f"ATOM_ADMIN_SECRET={self.admin_pw}\nMG_USERS_ADMIN_PASSWORD={self.admin_pw}\n"
+                                                  f"NEXTAUTH_URL={self.web}\nMG_HOST_URL={self.web}\nMG_UI_BASEURL={self.web}\n"
+                                                  f"NEXTAUTH_SECRET={secrets.token_hex(32)}\n")
         out = subprocess.run(["docker", "compose", "-f", "docker/docker-compose.yaml", "--env-file", "docker/.env", "--env-file", "docker/.env.tokens",
                               "--env-file", "docker/e2e.env", "config", "--format", "json"], cwd=self.root, capture_output=True, text=True, timeout=60)
         if out.returncode:
@@ -86,6 +90,7 @@ class Target(Platform):
             v["depends_on"] = {k: x for k, x in (v.get("depends_on") or {}).items() if k in s}
         p, loc = self.cfg["ports"]["broker"], "127.0.0.1:"
         s["nginx"]["ports"] = [f"{loc}{p['ui']}:80", f"{loc}{p['mqtt']}:1883", f"{loc}{p['mqtts']}:8883"]
+        s["ui"]["ports"] = [f"{loc}{p['mqtt5']}:3000"]
         s["timescale-reader"]["ports"] = [f"{loc}{p['api']}:9011"]
         s["fluxmq-node1"]["ports"] = [f"{loc}{p['api']}:5683/udp"]
         for group in ("networks", "volumes"):
@@ -185,7 +190,7 @@ class Target(Platform):
         v.reconnect_delay_set(1, 2)
         v.connect("127.0.0.1", self.ui_port)
         v.loop_start()
-        self.ui = {"url": self.base, "login": f"admin / {self.admin_pw}",
+        self.ui = {"url": self.web, "login": f"admin / {self.admin_pw}",
                    "where": "Open workspace 'e2e', then Channels > telemetry > Messages"}
 
     def version(self):
