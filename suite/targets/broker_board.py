@@ -118,18 +118,20 @@ class BoardTests:
         obs.pub(f"devices/{name}/config", {"interval_ms": 700})
         self.board.wait("interval", 0, 5, lambda e: e["ms"] == 700)
         before = self.board.hello
+        # a platform without online status says so here, before anyone is asked to pull the plug
+        obs.wait(lambda: self._status(obs, name) == "online", 5)
         mark, wait = self.board.mark(), self.cfg["power_cut_wait_s"]
         try:
-            ctx.prompt(f"Unplug the ESP32 from USB now. This test is skipped after {wait} s.")
+            ctx.prompt(f"{self.label}: pull the USB cable out of the board or the computer.", 1, wait)
             try:
                 cut = self.board.wait("unplugged", mark, wait)
             except TimeoutError:
                 raise Blocked(f"nobody unplugged the board within {wait} s")
-            ctx.prompt("Board is off. Waiting for the server to notice, keep it unplugged.")
+            ctx.prompt("The board is off. Keep it unplugged until this changes.", 2, 30)
             ok = obs.wait(lambda: self._status(obs, name) == "offline", 30)
             ctx.check("shows offline after the power cut", ok, "offline", self._status(obs, name))
             ctx.metric("offline_after_s", round(time.time() - cut["t"], 2))
-            ctx.prompt("Plug the ESP32 back in.")
+            ctx.prompt("Use the same cable and USB port as before.", 3, 300)
             try:
                 self.board.wait("plugged", mark, 300)
             except TimeoutError:

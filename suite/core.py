@@ -246,10 +246,11 @@ class Ctx:
             self.rec.state["current"]["stage"] = text
             self.rec.push("current", self.rec.state["current"])
 
-    def prompt(self, text):
-        """Ask the person at the bench to do something. None clears it."""
-        self.rec.state["prompt"] = text
-        self.rec.push("prompt", text)
+    def prompt(self, text, step=1, seconds=120):
+        """Ask the person at the bench to do something; the dashboard shows it as an alert with a countdown. None clears it."""
+        p = {"text": text, "step": step, "until": time.time() + seconds} if text else None
+        self.rec.state["prompt"] = p
+        self.rec.push("prompt", p)
         if text:
             self.rec.log(f"ACTION NEEDED: {text}", level="warn")
 

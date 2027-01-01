@@ -29,12 +29,12 @@
     "B1": 1500,
     "B1-TLS": 1500,
     "NET1": 900,
-    "H3-PWR": 600
+    "H3-PWR": 720
   },
   "lan_ip": "auto",
   "b1_stage_s": 20,
   "net1_loss_pct": 8,
-  "power_cut_wait_s": 120,
+  "power_cut_wait_s": 180,
   "ports": {
     "broker": {
       "mqtt": 21883,
@@ -55,5 +55,5 @@
     "msg_per_s": 1000,
     "seconds": 30
   },
-  "accept_vernemq_eula": false
+  "accept_vernemq_eula": true
 }

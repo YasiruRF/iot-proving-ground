@@ -13,19 +13,26 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif}
 header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
 h1{font-size:16px;margin:0}h2{font-size:13px;margin:0 0 10px;color:var(--ink2);font-weight:600}
-main{display:grid;gap:14px;padding:14px 20px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
-.wide{grid-column:1/-1}
-@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}}
+main{display:grid;gap:12px;padding:12px 20px 24px;grid-template-columns:repeat(12,minmax(0,1fr))}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;min-width:0}
+.c2{grid-column:span 2}.c3{grid-column:span 3}.c4{grid-column:span 4}.c6{grid-column:span 6}.c8{grid-column:span 8}.wide{grid-column:1/-1}.tall{grid-row:span 2}
+@media(max-width:1150px){.c2{grid-column:span 4}.c3{grid-column:span 6}.c4,.c6,.c8{grid-column:1/-1}}
+@media(max-width:600px){main{padding:12px}.c2{grid-column:span 6}.c3{grid-column:1/-1}}
 button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
 button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .sub{color:var(--ink2)}.grow{flex:1}
-#gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
-.gauge{text-align:center}.gauge svg{width:100%;max-width:170px;display:block;margin:auto}
-.gauge .val{font-size:22px;font-weight:600;fill:var(--ink)}.gauge .name{font-weight:600}
-.gauge path{fill:none;stroke-width:10;stroke-linecap:round}.gauge .t{stroke:var(--track)}.gauge .v{stroke:var(--accent);transition:stroke-dasharray .5s}
-.gauge .needle{stroke:var(--ink);stroke-width:2.5;stroke-linecap:round;transition:transform .5s;transform-origin:80px 80px}
+/* instrument dials: the same dark face in both themes, like a car's */
+.dial{display:flex;flex-direction:column;align-items:center}.dial h2{align-self:flex-start;margin-bottom:6px}
+.dial .face{width:100%;max-width:176px;display:block}.dial.tall .face{max-width:270px}
+.face .rim{fill:#15171a;stroke:#8b9097;stroke-width:5}.face .tk{stroke:#e9ebee;stroke-width:1.2}.face .mj{stroke-width:2.6}
+.face .red{fill:none;stroke:#e5484d;stroke-width:6}.face text{fill:#e9ebee;font-size:14px;font-weight:600;text-anchor:middle;dominant-baseline:central}
+.face .unit{fill:#a9afb7;font-size:12px;font-weight:500}.face .needle{fill:#ff5a36;transition:transform .6s;transform-origin:100px 100px}.face .cap{fill:#3a3e44;stroke:#8b9097;stroke-width:2}
+.off .needle{opacity:.35}
+.lcd{display:flex;align-items:flex-end;gap:7px;margin-top:8px;padding:7px 11px;border-radius:6px;background:#0b1410;border:2px solid #4a4f56;color:#a6f3c4;font:600 13px/1 var(--mono)}
+.lcd svg{height:22px;display:block}.tall .lcd svg{height:34px}.tall .lcd{font-size:16px}.lcd .on{fill:#a6f3c4}.lcd .gh{fill:#a6f3c4;opacity:.09}
+.dial .sub{margin-top:7px;text-align:center;font-size:13px}
+@media(prefers-reduced-motion:reduce){.face .needle{transition:none}}
 .bar{height:6px;border-radius:3px;background:var(--track);overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--accent);width:0}
 #chips{display:flex;flex-wrap:wrap;gap:6px}.chip{border-radius:999px;padding:2px 10px}.chip[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 #cur .big{font-size:20px;font-weight:600}#cur ul,.det ul{margin:8px 0 0;padding:0;list-style:none}
@@ -42,22 +49,41 @@ tr.now{background:var(--track)}
 #log{height:420px;overflow:auto;font:12px/1.55 var(--mono);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
 #log div{white-space:pre-wrap;overflow-wrap:anywhere}#log .error{color:var(--bad)}#log .warn{color:var(--warn)}#log .debug{color:var(--ink2)}
 a{color:var(--accent)}
-#ui{margin:14px 20px 0;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}#ui a{font-weight:600;padding:6px 14px;border:1px solid var(--accent);border-radius:6px;text-decoration:none}
-#prompt{margin:14px 20px 0;padding:12px 16px;border:2px solid var(--warn);border-radius:8px;background:var(--card);font-size:18px;font-weight:600}
+#ui a{display:inline-block;font-weight:600;padding:6px 14px;margin:0 6px 8px 0;border:1px solid var(--accent);border-radius:8px;text-decoration:none}#ui div{overflow-wrap:anywhere}
+.big2{font-size:30px;font-weight:650;line-height:1.15;font-variant-numeric:tabular-nums}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 10px;margin:0}dt{color:var(--ink2)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.compact th.tg{writing-mode:vertical-rl;transform:rotate(180deg);padding:8px 4px;text-align:left;vertical-align:bottom;white-space:nowrap;border-bottom:0;border-top:1px solid var(--line)}.compact th{vertical-align:bottom}
+.compact td.cell,.compact td.s-wait{text-align:center;padding:5px 2px}.compact td.cell button{width:24px;text-align:center;font-weight:700}
+#strip{margin:12px 20px 0;padding:10px 16px;border:2px solid var(--warn);border-radius:12px;background:var(--card);display:flex;gap:12px;align-items:center;font-weight:600}#strip[hidden]{display:none}
+dialog{width:min(560px,calc(100vw - 32px));border:3px solid var(--warn);border-radius:20px;padding:26px 28px;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.6)}dialog h2{font-size:28px;line-height:1.2;color:var(--ink);margin:0 0 6px}dialog p{margin:0 0 16px;font-size:16px}
+#steps{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:8px;font-size:16px}#steps li{display:flex;gap:10px;color:var(--ink2)}#steps li.on{color:var(--ink);font-weight:650}
+#steps .n{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid currentColor;display:grid;place-items:center;font-size:13px;font-weight:700}#steps li.on .n{background:var(--warn);border-color:var(--warn);color:var(--card)}#steps li.done .n{color:var(--good)}
+#left{font:650 44px/1 var(--mono);font-variant-numeric:tabular-nums}#alert .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}#alert .row button{padding:8px 16px}
 </style>
 <header>
   <h1>E2E suite</h1><span id="run" class="sub"></span><span id="conn" role="status"></span><span class="grow"></span>
-  <span id="elapsed" class="sub"></span><button id="stop">Stop after this test</button>
+  <span id="elapsed" class="sub"></span><button id="try">Test the alert</button><button id="stop">Stop after this test</button>
 </header>
-<div id="ui" hidden></div>
-<div id="prompt" role="alert" hidden></div>
+<div id="strip" hidden><span id="stripT"></span><span class="grow"></span><button id="reopen">Show steps</button></div>
+<dialog id="alert" aria-labelledby="aT" aria-describedby="aX">
+  <h2 id="aT"></h2><p id="aX"></p><ol id="steps"></ol>
+  <div class="row"><span id="left"></span><span class="sub" id="leftT"></span><span class="grow"></span><button id="quiet">Silence</button><button id="hide">Hide</button></div>
+</dialog>
 <main>
-  <section class="wide"><h2>Machine</h2><div id="gauges"></div></section>
-  <section id="cur"><h2>Current test</h2><div id="curBody"></div></section>
-  <section><h2>Progress</h2><div id="prog"></div><div class="bar"><i id="progBar"></i></div><div id="chips"></div>
-    <p class="sub" id="boards"></p></section>
-  <section><h2>Tests</h2><div class="scroll"><table id="tests"></table></div></section>
-  <section><h2>Result details</h2><div class="det scroll" id="det"><span class="sub">Select a result in the test table.</span></div></section>
+  <section class="dial c3 tall" id="g-cpu"></section>
+  <section class="dial c3 tall" id="g-ram"></section>
+  <section id="cur" class="c6"><h2>Current test</h2><div id="curBody"></div></section>
+  <section class="c3"><h2>Progress</h2><div id="prog"></div><div class="bar"><i id="progBar"></i></div><div id="chips"></div></section>
+  <section class="c3"><h2>System under test</h2><div id="ui"></div></section>
+  <section class="dial c2" id="g-gpu"></section>
+  <section class="dial c2" id="g-tc"></section>
+  <section class="dial c2" id="g-tm"></section>
+  <section class="dial c2" id="g-ecpu"></section>
+  <section class="dial c2" id="g-heap"></section>
+  <section class="c2"><h2>ESP32 board</h2><dl id="boards"></dl></section>
+  <section class="c8"><h2>Tests</h2><div class="scroll"><table id="tests"></table></div></section>
+  <section class="c4"><h2>Result details</h2><div class="det scroll" id="det"><span class="sub">Select a result in the test table.</span></div></section>
   <section class="wide"><h2>Live log</h2>
     <div class="tools"><select id="src" aria-label="Source"><option value="">All sources</option></select>
       <select id="lvl" aria-label="Level"><option value="">All levels</option><option value="warn">Warnings and errors</option><option value="error">Errors only</option></select>
@@ -72,36 +98,69 @@ let S={results:{},catalog:[],run:{targets:[],selected:[]},target_info:{}},logs=[
 function el(tag,props={},...kids){const e=document.createElement(tag);for(const k in props)k=='class'?e.className=props[k]:k in e?e[k]=props[k]:e.setAttribute(k,props[k]);e.append(...kids.filter(x=>x!=null));return e}
 const dur=s=>s<60?s.toFixed(1)+' s':Math.floor(s/60)+' min '+Math.round(s%60)+' s';
 
-// gauges: 240 degree dial
-const ARC='M 28.04 110 A 60 60 0 1 1 131.96 110',LEN=251.33;
-function gauge(id,name,pct,text,sub){
-  let g=$('g-'+id);
-  if(!g){g=el('div',{class:'gauge',id:'g-'+id});
-    g.innerHTML=`<svg viewBox="0 0 160 125" role="img"><path class="t" d="${ARC}"/><path class="v" d="${ARC}" stroke-dasharray="0 999"/><line class="needle" x1="80" y1="36" x2="80" y2="26"/><text class="val" x="80" y="90" text-anchor="middle"></text></svg><div class="name"></div><div class="sub"></div>`;
-    $('gauges').append(g)}
-  const p=pct==null?0:Math.max(0,Math.min(100,pct));
-  g.querySelector('.v').style.strokeDasharray=`${LEN*p/100} 999`;g.querySelector('.v').style.opacity=p?1:0;
-  g.querySelector('.needle').style.transform=`rotate(${-120+2.4*p}deg)`;
-  g.querySelector('.val').textContent=text;g.querySelector('.name').textContent=name;g.querySelector('.sub').textContent=sub;
-  g.querySelector('svg').setAttribute('aria-label',`${name}: ${text}`)}
+// dials: 270 degree sweep, 0 at the lower left
+const pol=(r,f)=>{const a=(-135+270*f)*Math.PI/180;return[(100+r*Math.sin(a)).toFixed(1),(100-r*Math.cos(a)).toFixed(1)]};
+const SEG={0:'abcdef',1:'bc',2:'abged',3:'abgcd',4:'fgbc',5:'afgcd',6:'afgedc',7:'abc',8:'abcdefg',9:'abcdfg','-':'g',' ':''};
+const BOX={a:[2.4,0,7.2,2.4],b:[9.6,2,2.4,7.4],c:[9.6,10.6,2.4,7.4],d:[2.4,17.6,7.2,2.4],e:[0,10.6,2.4,7.4],f:[0,2,2.4,7.4],g:[2.4,8.8,7.2,2.4]};
+function lcd(t){let x=0,o='';const r=(b,c)=>`<rect class="${c}" x="${(x+b[0]).toFixed(1)}" y="${b[1]}" width="${b[2]}" height="${b[3]}" rx=".8"/>`;
+  const digits=t.replace('.','').length;for(const ch of ' '.repeat(Math.max(0,3-digits))+t){
+    if(ch=='.'){x-=2;o+=r([0,17.2,2.8,2.8],'on');x+=5;continue}
+    for(const k in BOX)o+=r(BOX[k],SEG[ch]?.includes(k)?'on':'gh');x+=16}
+  return`<svg viewBox="0 0 ${x-4} 20" aria-hidden="true">${o}</svg>`}
+// o: name, v (null = no data), max, parts (numbered divisions), unit, text, tu (unit on the display), sub, red [from,to]
+function gauge(id,o){
+  const g=$('g-'+id),key=[o.max,o.parts,o.unit].join();
+  if(g.dataset.key!=key){g.dataset.key=key;let t='';const n=o.parts*5;
+    for(let i=0;i<=n;i++){const m=i%5==0,[a,b]=pol(84,i/n),[c,d]=pol(m?72:78,i/n);t+=`<line class="tk${m?' mj':''}" x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`;
+      if(m){const[x,y]=pol(55,i/n);t+=`<text x="${x}" y="${y}">${+(o.max*i/n).toFixed(2)}</text>`}}
+    let red='';if(o.red){const[a,b]=pol(81,o.red[0]/o.max),[c,d]=pol(81,o.red[1]/o.max);red=`<path class="red" d="M${a} ${b}A81 81 0 0 1 ${c} ${d}"/>`}
+    g.innerHTML=`<h2></h2><svg class="face" viewBox="0 0 200 200" role="img"><circle class="rim" cx="100" cy="100" r="96"/>${red}${t}<text class="unit" x="100" y="146">${o.unit}</text><path class="needle" d="M97 116L98.8 30L101.2 30L103 116Z"/><circle class="cap" cx="100" cy="100" r="9"/></svg><div class="lcd"><span></span><b></b></div><div class="sub"></div>`}
+  const off=o.v==null,p=off?0:Math.max(0,Math.min(1.02,o.v/o.max)),q=x=>g.querySelector(x),d=off?'--':o.text;
+  g.classList.toggle('off',off);q('.needle').style.transform=`rotate(${-135+270*p}deg)`;
+  q('h2').textContent=o.name;if(g.dataset.d!=d||!q('.lcd svg')){g.dataset.d=d;q('.lcd span').innerHTML=lcd(d)}
+  q('.lcd b').textContent=o.tu;q('.sub').textContent=o.sub;q('.face').setAttribute('aria-label',`${o.name}: ${off?'no data':o.text+' '+o.tu}`)}
+const PCT={max:100,parts:5,unit:'%',tu:'%',red:[85,100]},fit=v=>[1,2,4,8,16,32,64,128].find(x=>x>=v)||256; // the target dials change scale with their peak
 function tele(t){
-  const pk=(k,v)=>peak[k]=Math.max(peak[k]??0,v??0);
-  if(!t){gauge('cpu','CPU',null,'–','no live data');return}
-  gauge('cpu','CPU',t.cpu_pct,Math.round(t.cpu_pct)+'%',`peak ${Math.round(pk('c',t.cpu_pct))}%`+(t.cpu_temp_c?`, ${Math.round(t.cpu_temp_c)} °C`:''));
-  const g=t.gpu;gauge('gpu','GPU',g?.util_pct,g?.util_pct!=null?Math.round(g.util_pct)+'%':'–',g?`${g.mem_used_mb} of ${g.mem_total_mb} MB, ${g.temp_c} °C`:'not available');
-  gauge('ram','RAM',t.ram_pct,Math.round(t.ram_pct)+'%',`${(t.ram_used_mb/1024).toFixed(1)} of ${(t.ram_total_mb/1024).toFixed(1)} GB`);
-  let c=0,m=0,n=0;for(const k in t.containers){const x=t.containers[k];if(x.running){n++;c+=x.cpu_pct||0;m+=x.mem_mb||0}}
-  gauge('tc','Target CPU',n?c:null,n?c.toFixed(1)+'%':'–',n?`peak ${pk('t',c).toFixed(1)}%, 100% is one core`:'not running');
-  gauge('tm','Target RAM',n?m/t.ram_total_mb*100:null,n?(m<1024?m.toFixed(1)+' MB':(m/1024).toFixed(1)+' GB'):'–',n?`peak ${pk('m',m).toFixed(1)} MB`:'not running');
+  const pk=(k,v)=>peak[k]=Math.max(peak[k]??0,v??0),r=v=>String(Math.round(v)),two=v=>v.toFixed(v<10?2:1);
+  const g=t?.gpu;
+  gauge('cpu',{...PCT,name:'CPU',v:t?.cpu_pct,text:t&&r(t.cpu_pct),sub:t?`Peak ${r(pk('c',t.cpu_pct))}%`+(t.cpu_temp_c?`, ${r(t.cpu_temp_c)} °C`:''):'No live data'});
+  gauge('ram',{...PCT,name:'RAM',v:t?.ram_pct,text:t&&r(t.ram_pct),sub:t?`${(t.ram_used_mb/1024).toFixed(1)} of ${(t.ram_total_mb/1024).toFixed(1)} GB`:'No live data'});
+  gauge('gpu',{...PCT,name:'GPU',v:g?.util_pct,text:g?.util_pct!=null&&r(g.util_pct),sub:g?`${g.mem_used_mb} of ${g.mem_total_mb} MB, ${g.temp_c} °C`:'Not available'});
+  let c=0,m=0,n=0;for(const k in t?.containers||{}){const x=t.containers[k];if(x.running){n++;c+=(x.cpu_pct||0)/100;m+=(x.mem_mb||0)/1024}}
+  if(S.ui?.name!=peak.who){peak.who=S.ui?.name;peak.t=peak.m=0}
+  gauge('tc',{name:'Target CPU',v:n?c:null,max:fit(pk('t',c)),parts:4,unit:'cores',text:two(c),tu:'cores',sub:n?`Peak ${two(peak.t)} of ${t.cpu_cores_pct.length} cores`:'Not running'});
+  gauge('tm',{name:'Target RAM',v:n?m:null,max:fit(pk('m',m)),parts:4,unit:'GB',text:two(m),tu:'GB',sub:n?`Peak ${two(peak.m)} GB`:'Not running'});
   board(S.board)}
-function board(b){S.board=b;if(!b||S.run.finished){gauge('heap','ESP32 free heap',null,'–',S.no_board||'not connected');gauge('ecpu','ESP32 CPU',null,'–',S.no_board||'not connected');return}
-  const c=(b.cpu0+b.cpu1)/2;gauge('ecpu','ESP32 CPU',c,Math.round(c)+'%',`core 0 ${b.cpu0}%, core 1 ${b.cpu1}%`);
-  gauge('heap','ESP32 free heap',b.heap/240000*100,(b.heap/1024).toFixed(0)+' KB',`largest block ${(b.largest/1024).toFixed(0)} KB, Wi-Fi ${b.rssi||'–'} dBm`)}
-function ui(u){S.ui=u;const e=$('ui');e.hidden=!u;e.replaceChildren();if(!u)return;
+function board(b){S.board=b;const on=b&&!S.run.finished,why=S.no_board||'Not connected',c=on?(b.cpu0+b.cpu1)/2:null;
+  gauge('ecpu',{...PCT,name:'ESP32 CPU',v:c,text:on&&String(Math.round(c)),sub:on?`Core 0 ${b.cpu0}%, core 1 ${b.cpu1}%`:why});
+  gauge('heap',{name:'ESP32 free memory',v:on?b.heap/1024:null,max:240,parts:4,unit:'KB',tu:'KB',red:[0,20],text:on&&(b.heap/1024).toFixed(0),sub:on?`Largest block ${(b.largest/1024).toFixed(0)} KB`:why});
+  const h=S.run.host?.board,w=on&&b.rssi,rows=[['Chip',h?h.chip:'None found'],['Port',h?h.port.split('/').pop():'–'],['Wi-Fi',w?`${w} dBm, ${w>-60?'strong':w>-72?'fair':'weak'}`:'–'],['In use',S.run.finished?'Run ended':S.no_board?'No':h?'Yes':'No']];
+  $('boards').replaceChildren(...rows.flatMap(([k,v])=>[el('dt',{},k),el('dd',{},v)]))}
+function ui(u){S.ui=u;const e=$('ui');e.replaceChildren();if(!u)return e.append(el('span',{class:'sub'},S.run.finished?'The run has ended.':'Starting, the link appears here.'));
   const data=()=>el('a',{href:'/data',target:'_blank'},'Live data');
-  if(!u.url)return e.append(data(),el('span',{class:'sub'},`${u.name} has no web page of its own, so this shows its messages`));
-  e.append(el('a',{href:u.url,target:'_blank',rel:'noopener'},`Open ${u.name}`),data(),...[u.login&&`Login: ${u.login}`,u.where].filter(Boolean).map(t=>el('span',{class:'sub'},t)))}
-function prompt_(t){S.prompt=t;$('prompt').hidden=!t;$('prompt').textContent=t||''}
+  if(!u.url)return e.append(data(),el('div',{class:'sub'},`${u.name} has no web page of its own, so this shows its messages.`));
+  e.append(el('a',{href:u.url,target:'_blank',rel:'noopener'},`Open ${u.name}`),data(),...[u.login&&`Login: ${u.login}`,u.where].filter(Boolean).map(t=>el('div',{class:'sub'},t)))}
+
+// "please do something" alert: pop-up, sound, desktop notification and a flashing tab title
+const STEPS=['Unplug the ESP32 from USB','Wait while the server notices','Plug the ESP32 back in'];
+let audio,loud=false,title=document.title;
+function beep(){if(audio?.state!='running')return;[880,1175].forEach((f,i)=>{const o=audio.createOscillator(),v=audio.createGain(),t=audio.currentTime+i*.22;
+  o.frequency.value=f;v.gain.setValueAtTime(.25,t);v.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(v).connect(audio.destination);o.start(t);o.stop(t+.2)})}
+function unlock(){audio??=new AudioContext();return audio.resume()} // browsers allow sound only after a click
+addEventListener('click',unlock,{once:true});
+function prompt_(p){
+  S.prompt=p;const d=$('alert');if(!p){loud=false;$('strip').hidden=true;if(d.open)d.close();document.title=title;return}
+  const act=p.step!=2;$('aT').textContent=STEPS[p.step-1];$('aX').textContent=p.text;$('stripT').textContent=p.text;$('strip').hidden=false;
+  $('steps').replaceChildren(...STEPS.map((t,i)=>el('li',{class:i+1==p.step?'on':i+1<p.step?'done':''},el('span',{class:'n'},i+1<p.step?'✓':i+1),t)));
+  $('leftT').textContent=['left, then this test is skipped','at most','left'][p.step-1];$('quiet').hidden=!act;loud=act;if(!d.open)d.showModal();tick();
+  if(act){beep();if(window.Notification?.permission=='granted')new Notification(STEPS[p.step-1],{body:p.text,tag:'e2e',requireInteraction:true})}}
+let beat=0;
+function tick(){const p=S.prompt;if(!p)return;const s=Math.max(0,Math.ceil(p.until-Date.now()/1000));$('left').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+  document.title=loud&&beat%2?'▲ '+STEPS[p.step-1]:title;if(p.test&&!s)prompt_(null)}
+setInterval(()=>{beat++;tick();if(loud&&beat%4==0)beep()},1000);
+$('quiet').onclick=()=>{loud=false;$('quiet').hidden=true;tick()};$('hide').onclick=()=>$('alert').close();$('reopen').onclick=()=>$('alert').showModal();
+$('try').onclick=async()=>{await unlock();if(window.Notification?.permission=='default')await Notification.requestPermission();
+  if(!S.prompt)prompt_({step:1,text:'This is only a test. Leave the board plugged in.',until:Date.now()/1000+15,test:true})};
 
 function checks(list){return el('ul',{},...list.map(c=>el('li',{},el('span',{class:c.ok?'ok':'no'},c.ok?'✓ ':'✕ '),c.name,
   c.ok?null:el('span',{class:'sub'},` (expected ${JSON.stringify(c.expected)}, got ${JSON.stringify(c.actual)})`))))}
@@ -112,18 +171,18 @@ function current(){
 function all(){return Object.values(S.results).flatMap(r=>Object.values(r))}
 function progress(){
   const total=S.run.targets.length*S.run.selected.length,rs=all(),n={};rs.forEach(r=>n[r.status]=(n[r.status]||0)+1);
-  $('prog').textContent=`${rs.length} of ${total} tests done`;$('progBar').style.width=(total?rs.length/total*100:0)+'%';
+  $('prog').replaceChildren(el('span',{class:'big2'},total?Math.floor(rs.length/total*100)+'%':'–'),el('span',{class:'sub'},`  ${rs.length} of ${total} tests done`));$('progBar').style.width=(total?rs.length/total*100:0)+'%';
   $('chips').replaceChildren(...Object.keys(ICON).filter(k=>n[k]).map(k=>el('button',{class:'chip','aria-pressed':String(filter==k),title:S.status_help[k],
     onclick(){filter=filter==k?null:k;progress();table()}},el('span',{class:'s-'+k},ICON[k]),` ${LABEL[k]} ${n[k]}`)))}
 function table(){
-  const T=S.run.targets,t=$('tests');t.replaceChildren(el('tr',{},el('th',{},'ID'),el('th',{},'Test'),...T.map(x=>el('th',{},x))));let g;
+  const T=S.run.targets,many=T.length>4,t=$('tests');t.className=many?'compact':'';t.replaceChildren(el('tr',{},el('th',{},'ID'),el('th',{},'Test'),...T.map(x=>el('th',{class:'tg'},x))));let g;
   for(const c of S.catalog){if(!S.run.selected.includes(c.id))continue;
     if(filter&&!T.some(x=>S.results[x]?.[c.id]?.status==filter))continue;
     if(c.group!=g)t.append(el('tr',{class:'grp'},el('td',{colSpan:2+T.length},g=c.group)));
     t.append(el('tr',{class:S.current?.id==c.id?'now':''},el('td',{class:'id'},c.id),el('td',{},c.title),...T.map(x=>{
       const r=S.results[x]?.[c.id];
-      if(!r)return el('td',{class:'s-wait'},S.current?.id==c.id&&S.current.target==x?'Running':'Waiting');
-      return el('td',{class:'cell'},el('button',{class:'s-'+r.status,onclick(){sel=[x,c.id];details()}},`${ICON[r.status]} ${LABEL[r.status]}`))})))}}
+      if(!r){const run=S.current?.id==c.id&&S.current.target==x;return el('td',{class:'s-wait',title:`${x}: ${run?'running':'waiting'}`},many?(run?'▶':'·'):run?'Running':'Waiting')}
+      return el('td',{class:'cell'},el('button',{class:'s-'+r.status,title:`${x}, ${c.id}: ${LABEL[r.status]}`,'aria-label':`${x}, ${c.id}: ${LABEL[r.status]}`,onclick(){sel=[x,c.id];details()}},many?ICON[r.status]:`${ICON[r.status]} ${LABEL[r.status]}`))})))}}
 function details(){
   const r=sel&&S.results[sel[0]]?.[sel[1]];if(!r)return;
   const js=v=>el('pre',{},JSON.stringify(v,null,2)),d=$('det');
@@ -152,12 +211,12 @@ $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Resume':'P
 $('stop').onclick=async()=>{$('stop').disabled=true;await fetch('/api/stop',{method:'POST',headers:{'X-E2E':'1'}})};
 
 function runInfo(){const r=S.run;$('run').textContent=`Run ${r.id}, ${r.status}`;$('stop').hidden=!!r.finished;
-  const b=r.host?.board;$('boards').textContent=b?`Board: ${b.chip} on ${b.port.split('/').pop()}`+(S.no_board?` (not used: ${S.no_board})`:''):r.host?'No board connected':'';
+  board(S.board);if(r.finished)prompt_(null);
   $('files').textContent='Full logs: '+`runs/${r.id}/ (events, mqtt, serial, http, containers and telemetry .jsonl, results/, summary.json)`}
 setInterval(()=>{const r=S.run;if(r.started_t)$('elapsed').textContent=dur((r.finished_t||Date.now()/1000)-r.started_t);
   if($('curT')&&S.current)$('curT').textContent=dur(Math.max(0,Date.now()/1000-S.current.started))},200);
 let ready=false,early=[];
-async function load(){ready=false;S=await(await fetch('/api/state')).json();logs=S.log;logs.forEach(source);runInfo();current();progress();table();details();relog();tele(S.telemetry);prompt_(S.prompt);ui(S.ui);
+async function load(){ready=false;S=await(await fetch('/api/state')).json();logs=S.log;logs.forEach(source);runInfo();current();progress();table();details();relog();ui(S.ui);tele(S.telemetry);prompt_(S.prompt);
   // replay what arrived while loading, skipping log lines and checks the snapshot already has
   const seen=new Set([...logs,...(S.current?.checks||[])].map(l=>l.ts+(l.msg||l.name)));ready=true;
   for(const[f,d]of early.splice(0))if(!d?.ts||!seen.has(d.ts+(d.msg||d.name)))f(d)}

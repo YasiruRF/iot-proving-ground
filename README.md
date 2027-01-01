@@ -19,8 +19,15 @@ them; a full run takes roughly 4 to 6 hours.
 ./run.sh --view latest                     # look at finished results again
 ```
 
-The dashboard has CPU, GPU and memory gauges, the current test, results, the live log, and a button that opens the
+The dashboard has CPU, GPU and memory dials, the current test, results, the live log, and a button that opens the
 platform being tested.
+
+### The power-cut test needs you
+
+For test H3-PWR the dashboard shows an alert, with sound, that asks you to unplug the ESP32 and plug it back in. It comes once for each
+target that can show whether a device is online, about 10 times in a full run. Nobody there? After 3 minutes the test is marked BLOCKED and
+the run goes on. To do them all in one sitting: `./run.sh --only H3-PWR`. Click "Test the alert" once after opening the dashboard, because
+browsers only allow sound after a click.
 
 ## Use your own ESP32
 
