@@ -274,17 +274,16 @@ def main():
             if not tests or stop.is_set():
                 continue
             rec.scope = {"target": name, "test": None}
-            target = importlib.import_module(f"suite.targets.{name}").Target(rec, tel, cfg, d)
-            target.board, target.no_board = board, no_board
-            setup_error, began = None, time.time()
-            # both runs would use, and remove, the same containers
-            lock = open(Path(tempfile.gettempdir()) / f"e2e-suite-{os.getuid()}-{name}.lock", "w")
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                target = None
-                raise RuntimeError(f"another run is testing {name} right now; wait until it has finished") from None
-            try:
+            target, lock, setup_error, began = None, None, None, time.time()
+            try:  # whatever goes wrong with one target, the others still get their turn
+                # two runs on one target would use, and remove, the same containers
+                lock = open(Path(tempfile.gettempdir()) / f"e2e-suite-{os.getuid()}-{name}.lock", "w")
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise Blocked(f"another run is testing {name} right now; run it again when that has finished") from None
+                target = importlib.import_module(f"suite.targets.{name}").Target(rec, tel, cfg, d)
+                target.board, target.no_board = board, no_board
                 rec.state["target_info"][name] = target.up()
                 rec.state["target_info"][name]["install_s"] = round(time.time() - began, 1)
                 rec.state["ui"] = {"name": name, **(target.ui or {})}
@@ -305,9 +304,15 @@ def main():
                 save_result(rec, run_test(rec, tel, target, t, getattr(target, "timeouts", {}).get(t["id"]) or cfg["slow_test_timeout_s"].get(t["id"], cfg["test_timeout_s"])))
                 write_summary(rec)
             rec.scope = {"target": name, "test": None}
-            report.after_target(rec, tel, target, began)
-            target.down()
-            lock.close()
+            write_summary(rec)
+            if target:
+                report.after_target(rec, tel, target, began)
+                try:
+                    target.down()
+                except Exception as e:
+                    rec.log(f"could not tear down {name} completely: {e!r}", level="error", trace=traceback.format_exc())
+            if lock:
+                lock.close()
             rec.state["ui"] = None
             rec.push("ui", None)
             target = None
