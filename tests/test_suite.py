@@ -365,6 +365,16 @@ class AuditFixes(unittest.TestCase):
         self.assertFalse(checks["all devices connected"])
         self.assertFalse(checks["zero drops"])
 
+    def test_board_reads_backup_wifi_and_redacts_secrets(self):
+        rec = Rec()
+        sec = {"WIFI_SSID": "home-net", "WIFI_PASSWORD": "home-password",
+               "WIFI_SSID_2": "backup-net", "WIFI_PASSWORD_2": "backup-password"}
+        with mock.patch.object(board, "read_secrets", lambda: sec):
+            b = board.Board(rec, CFG, {"by_id": "/dev/null"})
+        self.assertEqual(b.wifi_list, [("home-net", "home-password"), ("backup-net", "backup-password")])
+        for s in ("home-net", "home-password", "backup-net", "backup-password"):
+            self.assertIn(s, rec.secrets)
+
 
 if __name__ == "__main__":
     unittest.main()

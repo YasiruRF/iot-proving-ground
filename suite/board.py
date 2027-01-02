@@ -87,9 +87,12 @@ class Board:
         self.ip = lan_ip(cfg["lan_ip"])
         sec = read_secrets()
         self.ssid, self.wpass = sec.get("WIFI_SSID", ""), sec.get("WIFI_PASSWORD", "")
-        if not self.ssid:
+        self.wifi_list = [(self.ssid, self.wpass)] if self.ssid else []
+        if sec.get("WIFI_SSID_2"):
+            self.wifi_list.append((sec["WIFI_SSID_2"], sec.get("WIFI_PASSWORD_2", "")))
+        if not self.wifi_list:
             raise Blocked("no Wi-Fi details: fill in secrets.env")
-        rec.secrets = [x for x in (self.wpass, self.ssid) if len(x) > 3]
+        rec.secrets = [x for pair in self.wifi_list for x in pair if len(x) > 3]
         self.cv = threading.Condition()
         self.events, self.hello, self.stats = [], None, None
         self.s, self.paused, self.closed, self.halted = None, False, False, False
@@ -137,13 +140,22 @@ class Board:
             h = self.wait("hello", mark, 10)
         self._serve()
         # prove the whole path early, with a clear message, rather than failing 20 tests
-        mark = self.mark()
-        self._configure({"host": self.ip, "port": 9, "user": "x", "mqtt_password": "x", "cid": "wifi-check"})
-        try:
-            up = self.wait("wifi_up", mark, 30)
-        except TimeoutError:
-            why = [e.get("reason") for e in self.since(mark) if e["ev"] == "wifi_down"]
-            raise Blocked(f"board could not join the Wi-Fi in secrets.env (reason codes {why}; "
+        up, last_why = None, []
+        for idx, (ssid, wpass) in enumerate(self.wifi_list):
+            self.ssid, self.wpass = ssid, wpass
+            mark = self.mark()
+            self._configure({"host": self.ip, "port": 9, "user": "x", "mqtt_password": "x", "cid": "wifi-check"})
+            try:
+                up = self.wait("wifi_up", mark, 30)
+                if idx > 0:
+                    self.rec.log(f"connected using backup Wi-Fi ({idx + 1}/{len(self.wifi_list)})", source="board")
+                break
+            except TimeoutError:
+                last_why = [e.get("reason") for e in self.since(mark) if e["ev"] == "wifi_down"]
+                if idx + 1 < len(self.wifi_list):
+                    self.rec.log(f"primary Wi-Fi failed (reason codes {last_why}); trying backup Wi-Fi", level="warn", source="board")
+        if not up:
+            raise Blocked(f"board could not join the Wi-Fi in secrets.env (reason codes {last_why}; "
                           "15, 2 or 202 usually mean a wrong password, 201 that the network was not found)")
         threading.Thread(target=self._ping, args=(up["ip"],), daemon=True).start()
         self.send(cmd="info")
