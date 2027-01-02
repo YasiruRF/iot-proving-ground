@@ -303,6 +303,68 @@ class AuditFixes(unittest.TestCase):
             self.assertEqual(sorted(rmis), ["e2e-mosquitto-netem:latest", "eclipse-mosquitto:2", "thingsboard/tb-node:4.3.1.9"])
             self.assertNotIn("unrelated/app:1.0", rmis)
 
+    def test_platform_join_uses_explicit_wrong_flag(self):
+        sent = []
+        class DynamicPlatform(platform.Platform):
+            port = 1883
+            wrap = "%BODY%"
+            def __init__(self):
+                self.n = 0
+                self.board = types.SimpleNamespace(label="ESP32", configure=lambda **kw: sent.append(kw) or 1)
+            def login(self, name):
+                self.n += 1
+                return name, f"{name}|{self.n}", f"pw-{self.n}"
+            def topics(self, name):
+                return {}
+            def observer(self, ctx):
+                return None
+        p = DynamicPlatform()
+        ctx = Ctx(Rec(), {"id": "A1"}, p)
+        p.join(ctx, wait=False, login=("dev1", "stale-pw"))
+        p.join(ctx, wait=False, login=("dev1", "stale-pw"), wrong=True)
+        self.assertEqual(sent[0]["mqtt_password"], "pw-1")
+        self.assertEqual(sent[1]["mqtt_password"], "wrong")
+
+    def test_b_C2_timeout_records_fail_check(self):
+        class FakeBoard:
+            def mark(self): return 0
+            def wait(self, *a, **kw): raise TimeoutError("no interval")
+        class FakeObs:
+            def pub(self, *a, **kw): pass
+        class FakeTarget(broker_board.BoardTests):
+            def __init__(self): self.board = FakeBoard()
+            def join(self, ctx, **kw): return "d1", FakeObs(), 0
+        t = FakeTarget()
+        ctx = Ctx(Rec(), {"id": "C2"}, t)
+        t.b_C2(ctx)
+        self.assertEqual(len(ctx.checks), 1)
+        self.assertFalse(ctx.checks[0]["ok"])
+
+    def test_t_L1_reports_fail_when_target_drops_under_load(self):
+        from suite.targets import broker
+        class FakeBroker(broker.Broker):
+            name = "fake"
+            stores = False
+            board = None
+            no_board = "no board"
+            port = 1883
+            cfg = {"l1": {"devices": 200, "msg_per_s": 1000, "seconds": 10}}
+            def __init__(self):
+                self.runtime = Path(tempfile.gettempdir()) / "fake_l1" / "runtime" / "fake"
+            def fleet(self, ctx, n): return [(f"d{i}", "p") for i in range(n)]
+            def observer(self, ctx, topic=None):
+                return types.SimpleNamespace(wait=lambda pred, t: False, got=lambda: [])
+        fake_out = json.dumps({"connected": 128, "sent": 19200, "acked": 19200, "unacked": 0,
+                               "connect_errors": ["CONNACK 0005"], "send_errors": [], "rate_achieved": 641.4})
+        t = FakeBroker()
+        ctx = Ctx(Rec(), {"id": "L1"}, t)
+        with mock.patch.object(broker.subprocess, "run", return_value=types.SimpleNamespace(returncode=0, stdout=fake_out, stderr="")), \
+             mock.patch.object(Path, "mkdir", lambda *a, **kw: None):
+            t.t_L1(ctx)
+        checks = {c["name"]: c["ok"] for c in ctx.checks}
+        self.assertFalse(checks["all devices connected"])
+        self.assertFalse(checks["zero drops"])
+
 
 if __name__ == "__main__":
     unittest.main()

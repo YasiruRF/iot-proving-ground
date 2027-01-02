@@ -818,7 +818,9 @@ class Broker(BoardTests, BaseTarget):
         ctx.metric("stored" if self.stores else "delivered", uniq if self.stores else len(got))
         if lag:
             ctx.metric("lag_p99_ms", round(lag[len(lag) * 99 // 100], 1))
-        if r["rate_achieved"] < 0.95 * L["msg_per_s"]:
+        target_failed = (r["connected"] < n or bool(r.get("connect_errors"))
+                         or bool(r.get("send_errors")) or r.get("unacked", 0) > 0)
+        if r["rate_achieved"] < 0.95 * L["msg_per_s"] and not target_failed:
             raise RuntimeError(f"generator only reached {r['rate_achieved']} msg/s; result would be invalid")
         ctx.check("all devices connected", r["connected"] == n, n, r["connected"])
         ctx.check("all messages sent", r["sent"] == want, want, r["sent"])

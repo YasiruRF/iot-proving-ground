@@ -37,7 +37,7 @@ class BoardTests:
             ("tele", "telemetry"), ("attr", "attributes"), ("status", "status"), ("cmd", "cmd"), ("ack", "ack"),
             ("conf", "config"))}
 
-    def join(self, ctx, wait=True, login=None, **kw):
+    def join(self, ctx, wait=True, login=None, wrong=False, **kw):
         """Create a device, give its login to the board. Returns (name, observer, event mark)."""
         ctx.actor = self.board.label
         name, pw = login or self.device(ctx, "esp32")
@@ -77,7 +77,7 @@ class BoardTests:
         self.no_login(ctx)
         name, pw = self.device(ctx, "esp32")
         n = len(self.lines)
-        _, _, mark = self.join(ctx, wait=False, login=(name, pw + "wrong"))
+        _, _, mark = self.join(ctx, wait=False, login=(name, pw + "wrong"), wrong=True)
         e = self.board.wait("mqtt_refused", mark, 30)
         ctx.check("board is told the login is wrong", e["code"] in (4, 5), "code 4 or 5", e["code"])
         ctx.sleep(0.5)
@@ -273,7 +273,11 @@ class BoardTests:
         name, obs, _ = self.join(ctx)
         mark = self.board.mark()
         obs.pub(f"devices/{name}/config", {"interval_ms": 250})
-        self.board.wait("interval", mark, 10, lambda e: e["ms"] == 250)
+        try:
+            self.board.wait("interval", mark, 10, lambda e: e["ms"] == 250)
+        except TimeoutError:
+            ctx.check("config command delivered to board", False, "interval_ms=250", "no interval change within 10s")
+            return
         t0 = time.time() * 1000
         ctx.sleep(4)
         ts = [body(m)["ts_ms"] for m in obs.got(f"devices/{name}/telemetry") if body(m).get("ts_ms", 0) > t0]

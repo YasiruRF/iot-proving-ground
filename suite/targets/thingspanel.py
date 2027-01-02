@@ -216,7 +216,9 @@ class Target(Platform):
         self.api("POST", "/api/v1/telemetry/datas/pub", {"device_id": self.devs[name]["id"], "value": json.dumps(body)}, must=False)
 
     def configure(self, name, body):
-        self.api("POST", "/api/v1/attribute/datas/pub", {"device_id": self.devs[name]["id"], "value": json.dumps(body)}, must=False)
+        code, out = self.api("POST", "/api/v1/attribute/datas/pub", {"device_id": self.devs[name]["id"], "value": json.dumps(body)}, must=False, full=True)
+        if code >= 400:
+            self.rec.log(f"config publish was refused ({code}): {out}")
 
     def live(self, ctx, name, topic):
         feed = Feed(topic)

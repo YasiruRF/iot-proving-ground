@@ -259,11 +259,11 @@ class Platform(Broker):
             ("tele", "telemetry"), ("attr", "attributes"), ("status", "status"), ("cmd", "cmd"), ("ack", "ack"),
             ("conf", "config"))}
 
-    def join(self, ctx, wait=True, login=None, **kw):
+    def join(self, ctx, wait=True, login=None, wrong=False, **kw):
         name, pw = login or self.device(ctx, "esp32")
         cid, user, right = self.login(name)
         kw = {"cid": cid, "user": user, "mqtt_password": right, "wrap": self.wrap, "attr_retain": 0, **self.board_extra(name), **kw}
-        if login and pw != right:
+        if wrong:
             kw.update(self.wrong_login(name))
         return super().join(ctx, wait, (name, pw), **kw)
 
